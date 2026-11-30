@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Atelier\Chart\Tests\Layout;
 
+use Atelier\Chart\Layout\ChartLayout;
 use Atelier\Chart\Layout\PlotLayout;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(PlotLayout::class)]
+#[UsesClass(ChartLayout::class)]
 final class PlotLayoutTest extends TestCase
 {
     #[Test]
@@ -33,5 +36,42 @@ final class PlotLayoutTest extends TestCase
         self::assertSame(108.0, $frame->plot->x);
         self::assertSame(582.0, $frame->plot->width);
         self::assertSame(362.0, $frame->plot->bottom());
+    }
+
+    #[Test]
+    public function givesTheTitleBandBackWhenTheTitleIsHidden(): void
+    {
+        $frame = (new PlotLayout())->cartesian(720.0, 420.0, 1, new ChartLayout(title: false));
+
+        self::assertSame(56.0, $frame->plot->y);
+        self::assertSame(31.0, $frame->legendBaseline);
+        self::assertSame(30.0, PlotLayout::titleOffset(new ChartLayout(title: false)));
+        self::assertSame(0.0, PlotLayout::titleOffset(new ChartLayout()));
+    }
+
+    #[Test]
+    public function reservesNoLegendRowsWhenTheLegendIsHidden(): void
+    {
+        $frame = (new PlotLayout())->cartesian(720.0, 420.0, 3, new ChartLayout(legend: false));
+
+        self::assertSame(64.0, $frame->plot->y);
+    }
+
+    #[Test]
+    public function givesTheScaleMarginsBackWhenTheAxesAreHidden(): void
+    {
+        $layout = new PlotLayout();
+        $bare = new ChartLayout(axes: false);
+
+        $categories = $layout->cartesian(720.0, 420.0, 0, $bare);
+        self::assertSame(26.0, $categories->plot->x);
+        self::assertSame(366.0, $categories->plot->bottom(), 'category labels keep their row');
+
+        self::assertSame(390.0, $layout->cartesian(720.0, 420.0, 0, $bare, numericX: true)->plot->bottom());
+        self::assertSame(366.0, $layout->cartesian(720.0, 420.0, 0, numericX: true)->plot->bottom());
+
+        $horizontal = $layout->horizontalBar(720.0, 420.0, 0, $bare);
+        self::assertSame(108.0, $horizontal->plot->x, 'category labels keep their column');
+        self::assertSame(390.0, $horizontal->plot->bottom());
     }
 }

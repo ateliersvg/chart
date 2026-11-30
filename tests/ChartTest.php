@@ -14,7 +14,9 @@ use Atelier\Chart\Builder\SparklineBuilder;
 use Atelier\Chart\Builder\StackedBarChartBuilder;
 use Atelier\Chart\Builder\StripChartBuilder;
 use Atelier\Chart\Chart;
+use Atelier\Chart\Exception\InvalidArgumentException;
 use Atelier\Chart\Formatter\ValueFormatterInterface;
+use Atelier\Chart\Layout\ChartLayout;
 use Atelier\Chart\Model\CartesianChart;
 use Atelier\Chart\Model\ChartKind;
 use Atelier\Chart\Model\Sparkline;
@@ -38,6 +40,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(StripChartBuilder::class)]
 #[UsesClass(CartesianChart::class)]
 #[UsesClass(Sparkline::class)]
+#[UsesClass(ChartLayout::class)]
 final class ChartTest extends TestCase
 {
     #[Test]
@@ -92,5 +95,25 @@ final class ChartTest extends TestCase
 
         self::assertStringContainsString('>$1.235</text>', $svg);
         self::assertStringContainsString('data-value="1.234567"', $svg);
+    }
+
+    #[Test]
+    public function takesTheLayoutAsAnObjectOrAnArray(): void
+    {
+        $model = Chart::bar()->series('A', ['One' => 1])->series('B', ['One' => 2])->build();
+
+        self::assertStringContainsString('>A</text>', Chart::render($model));
+        self::assertStringNotContainsString('>A</text>', Chart::render($model, layout: ['legend' => false]));
+        self::assertSame(Chart::render($model, layout: ['legend' => false]), Chart::render($model, layout: new ChartLayout(legend: false)));
+        self::assertStringNotContainsString('>A</text>', Chart::renderDocument($model, layout: ['legend' => false])->toString());
+    }
+
+    #[Test]
+    public function rejectsAnUnknownLayoutPart(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        /* @phpstan-ignore argument.type */
+        Chart::render(Chart::bar()->series('A', ['One' => 1])->build(), layout: ['legends' => false]);
     }
 }

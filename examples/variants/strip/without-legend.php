@@ -9,7 +9,6 @@ require_once dirname(__DIR__, 3).'/vendor/autoload.php';
 $model = Chart::strip()
     ->title('Material composition')
     ->description('Four materials weighted 4 to 2 to 3 to 1.')
-    ->withoutLegend()
     ->size(480, 160)
     ->segment(4, 'Paper')
     ->segment(2, 'Ink')
@@ -17,4 +16,4 @@ $model = Chart::strip()
     ->segment(1, 'Glue')
     ->build();
 
-echo Chart::render($model);
+echo Chart::render($model, layout: ['legend' => false]);

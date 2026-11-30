@@ -6,6 +6,8 @@ namespace Atelier\Chart\Tests\Renderer\Svg;
 
 use Atelier\Chart\Chart;
 use Atelier\Chart\Exception\InvalidArgumentException;
+use Atelier\Chart\Layout\ChartLayout;
+use Atelier\Chart\Layout\PlotLayout;
 use Atelier\Chart\Model\ActivityCell;
 use Atelier\Chart\Model\ActivityChart;
 use Atelier\Chart\Model\CartesianChart;
@@ -48,6 +50,8 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(StripChart::class)]
 #[UsesClass(StripSegment::class)]
 #[UsesClass(LinearScale::class)]
+#[UsesClass(ChartLayout::class)]
+#[UsesClass(PlotLayout::class)]
 final class SvgRendererTest extends TestCase
 {
     #[Test]
@@ -598,6 +602,113 @@ final class SvgRendererTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         (new SvgRenderer(options: new SvgRenderOptions(classes: true, dataAttributes: true)))->render($model, Theme::default());
+    }
+
+    #[Test]
+    public function hidesTheVisibleTitleAndKeepsTheAccessibleName(): void
+    {
+        $models = [
+            Chart::bar()->title('Revenue')->series('A', ['Q1' => 1, 'Q2' => 2])->build(),
+            Chart::pie()->title('Revenue')->slice('A', 1)->slice('B', 2)->build(),
+            Chart::gauge(40)->title('Revenue')->build(),
+            Chart::strip()->title('Revenue')->segment(1, 'A')->build(),
+            Chart::activity()->title('Revenue')->series('C', ['a' => 1, 'b' => 2])->build(),
+            Chart::scatter()->title('Revenue')->series('S', [['x' => 1, 'y' => 2]])->build(),
+        ];
+
+        foreach ($models as $model) {
+            $shown = self::renderWithLayout($model, new ChartLayout());
+            $hidden = self::renderWithLayout($model, new ChartLayout(title: false));
+
+            self::assertStringContainsString('>Revenue</text>', $shown, $model::class);
+            self::assertStringNotContainsString('>Revenue</text>', $hidden, $model::class);
+            self::assertStringContainsString('<title>Revenue</title>', $hidden, $model::class);
+        }
+    }
+
+    #[Test]
+    public function hidesTheLegendOfEveryFamily(): void
+    {
+        $models = [
+            Chart::bar()->series('A', ['Q1' => 1])->series('B', ['Q1' => 2])->build(),
+            Chart::radar()->series('A', ['a' => 1, 'b' => 2, 'c' => 3])->series('B', ['a' => 2, 'b' => 1, 'c' => 3])->build(),
+            Chart::stackedBar()->series('A', ['Q1' => 1])->series('B', ['Q1' => 2])->build(),
+            Chart::divergingBar()->series('A', ['Q1' => 1])->series('B', ['Q1' => 2])->build(),
+            Chart::pie()->slice('Search', 1)->slice('Direct', 2)->build(),
+            Chart::donut()->slice('Search', 1)->slice('Direct', 2)->size(400.0, 420.0)->build(),
+            Chart::strip()->segment(1, 'On')->segment(1, 'Off')->build(),
+            Chart::scatter()->series('S', [['x' => 1, 'y' => 2]])->series('T', [['x' => 2, 'y' => 1]])->build(),
+            Chart::gauge(40)->series('Previous', 30)->build(),
+        ];
+
+        foreach ($models as $model) {
+            self::assertMatchesRegularExpression('/legend|pie-label|gauge-series-label/', self::renderWithLayout($model, new ChartLayout()), $model::class);
+            $hidden = self::renderWithLayout($model, new ChartLayout(legend: false));
+            self::assertDoesNotMatchRegularExpression('/legend|pie-label|pie-value|gauge-series-label/', $hidden, $model::class);
+        }
+    }
+
+    #[Test]
+    public function hidesTheNumericAxesAndKeepsCategoriesAndBaseline(): void
+    {
+        $bar = self::renderWithLayout(Chart::bar()->series('A', ['Q1' => 1, 'Q2' => 2])->build(), new ChartLayout(axes: false));
+        self::assertStringNotContainsString('tick-label', $bar);
+        self::assertStringNotContainsString('grid-line', $bar);
+        self::assertStringContainsString('atelier-chart__category-label', $bar);
+        self::assertStringContainsString('atelier-chart__baseline', $bar);
+
+        $models = [
+            Chart::stackedBar()->series('A', ['Q1' => 1])->series('B', ['Q1' => 2])->horizontal()->build(),
+            Chart::divergingBar()->series('A', ['Q1' => 1])->series('B', ['Q1' => 2])->build(),
+            Chart::scatter()->axes('Age', 'Spend')->series('S', [['x' => 1, 'y' => 2]])->build(),
+            Chart::radar()->series('A', ['a' => 1, 'b' => 2, 'c' => 3])->build(),
+            Chart::gauge(40)->build(),
+        ];
+
+        foreach ($models as $model) {
+            self::assertMatchesRegularExpression('/tick-label|axis-label|radar-level|gauge-bound/', self::renderWithLayout($model, new ChartLayout()), $model::class);
+            self::assertDoesNotMatchRegularExpression('/tick-label|grid-line|axis-label|radar-grid|radar-level|gauge-bound/', self::renderWithLayout($model, new ChartLayout(axes: false)), $model::class);
+        }
+    }
+
+    #[Test]
+    public function hidesTheActivityKey(): void
+    {
+        $model = Chart::activity()->series('C', ['a' => 1, 'b' => 2, 'c' => 0])->build();
+
+        self::assertStringContainsString('activity-legend-step', self::renderWithLayout($model, new ChartLayout()));
+        self::assertStringNotContainsString('activity-legend', self::renderWithLayout($model, new ChartLayout(key: false)));
+    }
+
+    #[Test]
+    public function givesTheRoomOfHiddenPartsToThePlot(): void
+    {
+        $model = Chart::bar()->title('Revenue')->series('A', ['Q1' => 10, 'Q2' => 20])->series('B', ['Q1' => 15, 'Q2' => 5])->build();
+        $firstBar = static function (string $svg): array {
+            self::assertSame(1, preg_match('/<rect x="([\d.]+)" y="([\d.]+)" width="[\d.]+" height="([\d.]+)"[^>]*class="atelier-chart__bar"/', $svg, $match));
+
+            return [(float) $match[1], (float) $match[3]];
+        };
+
+        [$x, $height] = $firstBar(self::renderWithLayout($model, new ChartLayout()));
+        [$bareX, $bareHeight] = $firstBar(self::renderWithLayout($model, new ChartLayout(title: false, legend: false, axes: false)));
+
+        self::assertLessThan($x, $bareX, 'the bars move into the scale margin');
+        self::assertGreaterThan($height, $bareHeight, 'the bars grow into the title and legend rows');
+    }
+
+    #[Test]
+    public function hidesTheStripLegendThroughTheModelOrTheLayout(): void
+    {
+        $withoutLegend = self::renderWithLayout(Chart::strip()->withoutLegend()->segment(1, 'A')->build(), new ChartLayout());
+        $hiddenByLayout = self::renderWithLayout(Chart::strip()->segment(1, 'A')->build(), new ChartLayout(legend: false));
+
+        self::assertSame($withoutLegend, $hiddenByLayout);
+    }
+
+    private static function renderWithLayout(ChartModel $model, ChartLayout $layout): string
+    {
+        return (new SvgRenderer(options: new SvgRenderOptions(classes: true), layout: $layout))->render($model, Theme::default());
     }
 
     private static function renderWithHooks(ChartModel $model, ?Theme $theme = null): string

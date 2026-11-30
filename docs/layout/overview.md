@@ -59,11 +59,34 @@ The builders expose the decisions that belong to the chart semantics:
 - `axes()` names the numeric axes on scatter and bubble charts.
 - Explicit colors and themes set visual roles.
 
+## Parts to draw
+
+The renderer draws every part of a chart by default. Pass `layout` to `Chart::render()`
+or `Chart::renderDocument()` to leave some out, as an array or a `ChartLayout`:
+
+```php
+use Atelier\Chart\Layout\ChartLayout;
+
+echo Chart::render($model, layout: ['title' => false, 'axes' => false]);
+echo Chart::render($model, layout: new ChartLayout(legend: false));
+```
+
+| Part | Hides |
+|------|-------|
+| `title` | the visible title; the SVG keeps it as its accessible name |
+| `legend` | the series, slice, segment, and gauge comparison legends |
+| `axes` | tick labels, grid lines, axis names, radar levels, and gauge bounds |
+| `key` | the intensity key of an activity chart |
+
+Category labels and the zero baseline stay: they identify the marks. A hidden part gives
+its room back to the plot, so the same model draws larger marks. An unknown part or a
+value that is not a boolean throws a package `InvalidArgumentException`.
+
 ## Automatic behavior
 
 Plot margins, tick intervals, zero baselines, mark positions, label alignment, and
-legend placement are computed automatically. These internal layout decisions do not
-have public setters.
+legend placement are computed automatically from the model, its size, and the parts to
+draw. These internal layout decisions do not have public setters.
 
 Continue with [Scales](scales.md), [Legends](legends.md), [Labels](labels.md), and
 [Sizing](sizing.md) for the behavior of each part.

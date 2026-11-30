@@ -15,6 +15,7 @@ use Atelier\Chart\Builder\StackedBarChartBuilder;
 use Atelier\Chart\Builder\StripChartBuilder;
 use Atelier\Chart\Formatter\CompactValueFormatter;
 use Atelier\Chart\Formatter\ValueFormatterInterface;
+use Atelier\Chart\Layout\ChartLayout;
 use Atelier\Chart\Model\ChartKind;
 use Atelier\Chart\Model\ChartModel;
 use Atelier\Chart\Model\PointChartKind;
@@ -102,21 +103,41 @@ final class Chart
         return new SparklineBuilder($values);
     }
 
+    /**
+     * @param ChartLayout|array{title?: bool, legend?: bool, axes?: bool, key?: bool}|null $layout the parts to draw
+     */
     public static function render(
         ChartModel $model,
         ?Theme $theme = null,
         ?ValueFormatterInterface $formatter = null,
         ?SvgRenderOptions $options = null,
+        ChartLayout|array|null $layout = null,
     ): string {
-        return (new SvgRenderer($formatter ?? new CompactValueFormatter(), options: $options ?? new SvgRenderOptions()))->render($model, $theme ?? Theme::default());
+        return self::renderer($formatter, $options, $layout)->render($model, $theme ?? Theme::default());
     }
 
+    /**
+     * @param ChartLayout|array{title?: bool, legend?: bool, axes?: bool, key?: bool}|null $layout the parts to draw
+     */
     public static function renderDocument(
         ChartModel $model,
         ?Theme $theme = null,
         ?ValueFormatterInterface $formatter = null,
         ?SvgRenderOptions $options = null,
+        ChartLayout|array|null $layout = null,
     ): Document {
-        return (new SvgRenderer($formatter ?? new CompactValueFormatter(), options: $options ?? new SvgRenderOptions()))->renderToDocument($model, $theme ?? Theme::default());
+        return self::renderer($formatter, $options, $layout)->renderToDocument($model, $theme ?? Theme::default());
+    }
+
+    /**
+     * @param ChartLayout|array{title?: bool, legend?: bool, axes?: bool, key?: bool}|null $layout
+     */
+    private static function renderer(?ValueFormatterInterface $formatter, ?SvgRenderOptions $options, ChartLayout|array|null $layout): SvgRenderer
+    {
+        return new SvgRenderer(
+            $formatter ?? new CompactValueFormatter(),
+            options: $options ?? new SvgRenderOptions(),
+            layout: \is_array($layout) ? ChartLayout::fromArray($layout) : ($layout ?? new ChartLayout()),
+        );
     }
 }
