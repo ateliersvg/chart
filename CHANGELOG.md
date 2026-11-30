@@ -14,8 +14,9 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 
 - Activity cells grow into the room the chart gives them, past the former 20 px limit. The
   grid is centered, the key sits under it, and period labels skip columns so they never
-  overlap.
-- Gauge arcs thicken with their radius, past the former 16 px and 22 px limits.
+  overlap. A label that would pass the right edge is left out.
+- Gauge arcs thicken with their radius, past the former 16 px and 22 px limits. A thick
+  arc takes its room from the radius and stays clear of the title, legend, and bounds.
 
 ### Deprecated
 

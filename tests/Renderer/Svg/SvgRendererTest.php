@@ -263,6 +263,37 @@ final class SvgRendererTest extends TestCase
     }
 
     #[Test]
+    public function keepsThickGaugeArcsInsideTheirBand(): void
+    {
+        $cases = [
+            [1200.0, 480.0, 1, new ChartLayout()],
+            [900.0, 400.0, 1, new ChartLayout()],
+            [1600.0, 640.0, 1, new ChartLayout()],
+            [1400.0, 520.0, 1, new ChartLayout(title: false)],
+            [1600.0, 600.0, 1, new ChartLayout(title: false)],
+            [1400.0, 560.0, 3, new ChartLayout()],
+        ];
+
+        foreach ($cases as [$width, $height, $seriesCount, $layout]) {
+            $builder = Chart::gauge(78.0)->title('Confidence')->size($width, $height);
+            for ($index = 1; $index < $seriesCount; ++$index) {
+                $builder = $builder->series('S'.$index, 50.0);
+            }
+            $svg = self::renderWithLayout($builder->build(), $layout);
+            $case = \sprintf('%dx%d, %d series', $width, $height, $seriesCount);
+
+            self::assertSame(1, preg_match('/d="M [\d.]+ ([\d.]+) A ([\d.]+) [^"]*"[^>]*class="atelier-chart__gauge-track"[^>]*stroke-width="([\d.]+)"/', $svg, $arc), $case);
+            [, $centerY, $radius, $strokeWidth] = array_map(floatval(...), $arc);
+            self::assertSame(1, preg_match('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__gauge-bound"/', $svg, $bound), $case);
+            $top = ($layout->title ? 36.0 : 6.0) + (1 < $seriesCount ? 26.0 : 0.0);
+
+            self::assertGreaterThanOrEqual($top, $centerY - $radius - $strokeWidth / 2.0, $case.': the arc stays under the title and legend');
+            self::assertLessThanOrEqual((float) $bound[1] - 10.0, $centerY + $strokeWidth / 2.0, $case.': the arc ends above its bounds');
+            self::assertLessThanOrEqual($height - 4.0, (float) $bound[1], $case.': the bounds stay on the canvas');
+        }
+    }
+
+    #[Test]
     public function rendersAThreeSeriesGaugeAsConcentricArcs(): void
     {
         $chart = Chart::gauge(78.0)
@@ -482,6 +513,39 @@ final class SvgRendererTest extends TestCase
         for ($index = 1; $index < \count($positions); ++$index) {
             self::assertGreaterThan(5.6 * 10, $positions[$index] - $positions[$index - 1], 'period labels do not overlap');
         }
+    }
+
+    #[Test]
+    public function keepsActivityPeriodLabelsOnTheCanvas(): void
+    {
+        $values = [];
+        $day = new \DateTimeImmutable('2026-09-07');
+
+        for ($index = 0; $index < 91; ++$index) {
+            $values[$day->modify('+'.$index.' days')->format('Y-m-d')] = $index % 4;
+        }
+
+        foreach ([240.0, 320.0, 480.0] as $width) {
+            $svg = self::renderWithLayout(Chart::activity()->series('Commits', $values)->size($width, 320.0)->build(), new ChartLayout());
+
+            preg_match_all('/<text x="([\d.]+)"[^>]*class="atelier-chart__activity-period">([^<]+)</', $svg, $periods, \PREG_SET_ORDER);
+            self::assertNotSame([], $periods);
+            foreach ($periods as [, $x, $label]) {
+                self::assertLessThanOrEqual($width, (float) $x + 5.6 * mb_strlen($label), $label.' at '.$width);
+            }
+        }
+    }
+
+    #[Test]
+    public function wrapsTheLegendInTheRoomHiddenAxesFree(): void
+    {
+        $name = str_repeat('x', 40);
+        $model = Chart::bar()->size(360.0, 300.0)->series($name, ['a' => 1])->series('B', ['a' => 2])->build();
+
+        self::assertStringContainsString('>'.$name.'</text>', self::renderWithLayout($model, new ChartLayout(axes: false)));
+
+        $this->expectException(InvalidArgumentException::class);
+        self::renderWithLayout($model, new ChartLayout());
     }
 
     #[Test]

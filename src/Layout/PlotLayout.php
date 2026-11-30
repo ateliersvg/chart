@@ -21,6 +21,14 @@ final readonly class PlotLayout
     }
 
     /**
+     * The width of a cartesian plot, the room its legend wraps in.
+     */
+    public function cartesianWidth(float $width, ChartLayout $layout = new ChartLayout()): float
+    {
+        return $width - 26.0 - $this->cartesianLeft($layout);
+    }
+
+    /**
      * A plot with categories along the bottom and a value scale on the left; with
      * $numericX the bottom carries a value scale too (scatter and bubble charts).
      */
@@ -31,8 +39,7 @@ final readonly class PlotLayout
         $rows = $this->rows($legendRows, $layout);
         $top = 64.0 - $offset + 22.0 * $rows;
         $bottom = $layout->axes || !$numericX ? 54.0 : 30.0;
-        $left = $layout->axes ? 62.0 : 26.0;
-        $plot = $canvas->inset(new Insets($top, 26.0, $bottom, $left));
+        $plot = $canvas->inset(new Insets($top, 26.0, $bottom, $this->cartesianLeft($layout)));
 
         if ($plot->width < 1.0 || $plot->height < 40.0) {
             throw new \Atelier\Chart\Exception\InvalidArgumentException('The chart is too small for its legend and plot. Increase its dimensions or reduce the number of series.');
@@ -70,6 +77,12 @@ final readonly class PlotLayout
             61.0 - $offset,
             $plot->bottom() + 32.0,
         );
+    }
+
+    /** The left margin holds the value scale; without axes it matches the right one. */
+    private function cartesianLeft(ChartLayout $layout): float
+    {
+        return $layout->axes ? 62.0 : 26.0;
     }
 
     private function rows(bool|int $legendRows, ChartLayout $layout): int

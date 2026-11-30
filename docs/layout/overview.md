@@ -78,8 +78,11 @@ echo Chart::render($model, layout: new ChartLayout(legend: false));
 | `axes` | tick labels, grid lines, axis names, radar levels, and gauge bounds |
 | `key` | the intensity key of an activity chart |
 
-Category labels and the zero baseline stay: they identify the marks. A hidden part gives
-its room back to the plot, so the same model draws larger marks. An unknown part or a
+Category labels and the zero baseline stay: they identify the marks. A hidden title,
+legend, or activity key gives its room back to the plot, so the same model draws larger
+marks. Hidden axes free the scale margin of bar, line, area, scatter, and bubble charts;
+radar levels and gauge bounds sit inside the chart and free no room. An activity strip
+draws no key and no axes, so those two parts leave it unchanged. An unknown part or a
 value that is not a boolean throws a package `InvalidArgumentException`.
 
 ## Automatic behavior

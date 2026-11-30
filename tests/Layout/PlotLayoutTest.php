@@ -16,6 +16,15 @@ use PHPUnit\Framework\TestCase;
 final class PlotLayoutTest extends TestCase
 {
     #[Test]
+    public function measuresTheCartesianPlotWidth(): void
+    {
+        $layout = new PlotLayout();
+
+        self::assertSame($layout->cartesian(720.0, 420.0)->plot->width, $layout->cartesianWidth(720.0));
+        self::assertSame($layout->cartesian(720.0, 420.0, layout: new ChartLayout(axes: false))->plot->width, $layout->cartesianWidth(720.0, new ChartLayout(axes: false)));
+    }
+
+    #[Test]
     public function reservesMoreTopSpaceForALegend(): void
     {
         $layout = new PlotLayout();

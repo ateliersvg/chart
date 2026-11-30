@@ -137,7 +137,7 @@ narrower than a screen pixel; the renderer does not enforce a minimum visible wi
 would change the proportions.
 
 The legend wraps on narrow canvases. A canvas too short for its rows or too narrow for a
-label is rejected; increase its size or use `withoutLegend()`.
+label is rejected; increase its size or render with `layout: ['legend' => false]`.
 
 With `SvgRenderOptions(dataAttributes: true)`, the SVG exposes `data-label`, `data-weight`, and `data-ratio` on each segment. The accessible
 data summary preserves every label and weight in input order. The renderer adds no time

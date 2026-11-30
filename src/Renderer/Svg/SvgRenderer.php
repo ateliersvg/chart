@@ -131,7 +131,7 @@ final readonly class SvgRenderer implements RendererInterface
 
     private function renderCartesian(Builder $builder, CartesianChart $chart, Theme $theme): void
     {
-        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, $chart->width() - 88.0) : 0;
+        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, (new PlotLayout())->cartesianWidth($chart->width(), $this->layout)) : 0;
         $frame = (new PlotLayout())->cartesian($chart->width(), $chart->height(), $legendRows, $this->layout);
         $scale = LinearScale::forValues($chart->values(), $frame->plot->bottom(), $frame->plot->y, domain: $chart->domain);
 
@@ -356,7 +356,7 @@ final readonly class SvgRenderer implements RendererInterface
 
     private function renderRadar(Builder $builder, CartesianChart $chart, Theme $theme): void
     {
-        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, $chart->width() - 88.0) : 0;
+        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, (new PlotLayout())->cartesianWidth($chart->width(), $this->layout)) : 0;
         $frame = (new PlotLayout())->cartesian($chart->width(), $chart->height(), $legendRows, $this->layout);
         $radarTop = 58.0 - PlotLayout::titleOffset($this->layout) + $legendRows * 20.0;
         $radarBottom = $chart->height() - 16.0;
@@ -574,8 +574,9 @@ final readonly class SvgRenderer implements RendererInterface
                 $cell,
             );
 
-            if (0 === $row && 0 === $column % $labelStep) {
-                $this->addText($builder, $gridX + $column * ($cellSize + $gap), $top - 11.0, $cell->category, $theme->mutedTextColor, 9.0, 'start', 500, 'atelier-chart__activity-period');
+            $labelX = $gridX + $column * ($cellSize + $gap);
+            if (0 === $row && 0 === $column % $labelStep && $labelX + 5.6 * mb_strlen($cell->category) <= $chart->width() - 8.0) {
+                $this->addText($builder, $labelX, $top - 11.0, $cell->category, $theme->mutedTextColor, 9.0, 'start', 500, 'atelier-chart__activity-period');
             }
         }
 
@@ -1339,7 +1340,7 @@ final readonly class SvgRenderer implements RendererInterface
 
     private function renderPointChart(Builder $builder, PointChart $chart, Theme $theme): void
     {
-        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, $chart->width() - 88.0) : 0;
+        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, (new PlotLayout())->cartesianWidth($chart->width(), $this->layout)) : 0;
         $frame = (new PlotLayout())->cartesian($chart->width(), $chart->height(), $legendRows, $this->layout, numericX: true);
         $xScale = LinearScale::forValues($chart->xValues(), $frame->plot->x, $frame->plot->right(), domain: $chart->xDomain);
         $yScale = LinearScale::forValues($chart->yValues(), $frame->plot->bottom(), $frame->plot->y, domain: $chart->yDomain);
@@ -1487,13 +1488,19 @@ final readonly class SvgRenderer implements RendererInterface
     private function renderGauge(Builder $builder, Gauge $chart, Theme $theme): void
     {
         $centerX = $chart->width() / 2.0;
-        $centerY = $chart->height() - 38.0;
         $series = $chart->series();
         $seriesCount = count($series);
         $offset = PlotLayout::titleOffset($this->layout);
         $showsLegend = $this->layout->legend && 1 < $seriesCount;
-        $radius = max(32.0, min($chart->width() * 0.32, $chart->height() + $offset - ($showsLegend ? 116.0 : 100.0)));
-        $strokeWidth = 1 === $seriesCount ? max(14.0, $radius * 0.15) : max(12.0, $radius * 0.11);
+        // The arc thickens with its radius. The band reserves half of a stroke this thick above
+        // and below the arc; a thicker arc takes its overflow from the radius and lifts the center.
+        [$thickness, $minimumStroke, $reservedStroke] = 1 === $seriesCount ? [0.15, 14.0, 22.0] : [0.11, 12.0, 16.0];
+        $band = $chart->height() + $offset - ($showsLegend ? 116.0 : 100.0);
+        $radius = max(32.0, min($chart->width() * 0.32, $band, ($band + $reservedStroke) / (1.0 + $thickness)));
+        $strokeWidth = max($minimumStroke, $radius * $thickness);
+        $overflow = max(0.0, ($strokeWidth - $reservedStroke) / 2.0);
+        $centerY = $chart->height() - 38.0 - $overflow;
+        $boundY = $centerY + max(27.0, $strokeWidth / 2.0 + 16.0);
         $radiusStep = $strokeWidth + 9.0;
 
         if ($showsLegend) {
@@ -1573,7 +1580,7 @@ final readonly class SvgRenderer implements RendererInterface
         $this->addText(
             $builder,
             $centerX - $radius,
-            $centerY + 27.0,
+            $boundY,
             $this->formatValue($chart->minimum),
             $theme->mutedTextColor,
             10.5,
@@ -1584,7 +1591,7 @@ final readonly class SvgRenderer implements RendererInterface
         $this->addText(
             $builder,
             $centerX + $radius,
-            $centerY + 27.0,
+            $boundY,
             $this->formatValue($chart->maximum),
             $theme->mutedTextColor,
             10.5,
