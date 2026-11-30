@@ -10,6 +10,13 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
   `ChartLayout`, hides the title, the legend, the axes, or the activity key. The plot takes
   the room they free.
 
+### Changed
+
+- Activity cells grow into the room the chart gives them, past the former 20 px limit. The
+  grid is centered, the key sits under it, and period labels skip columns so they never
+  overlap.
+- Gauge arcs thicken with their radius, past the former 16 px and 22 px limits.
+
 ### Deprecated
 
 - `StripChartBuilder::withoutLegend()`: render with `layout: ['legend' => false]`.

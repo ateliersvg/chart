@@ -520,7 +520,6 @@ final readonly class SvgRenderer implements RendererInterface
         $bottom = $this->layout->key ? 44.0 : 20.0;
         $gap = 4.0;
         $cellSize = min(
-            20.0,
             ($chart->width() - $left - $right - $gap * ($columnCount - 1)) / $columnCount,
             ($chart->height() - $top - $bottom - $gap * 6.0) / 7.0,
         );
@@ -529,6 +528,9 @@ final readonly class SvgRenderer implements RendererInterface
         }
         $gridWidth = $columnCount * $cellSize + ($columnCount - 1) * $gap;
         $gridX = $left + max(0.0, ($chart->width() - $left - $right - $gridWidth) / 2.0);
+        $gridHeight = 7.0 * $cellSize + 6.0 * $gap;
+        $top += max(0.0, ($chart->height() - $top - $bottom - $gridHeight) / 2.0);
+        $gridBottom = $top + $gridHeight;
         $maximum = $chart->maximum();
 
         $this->renderTitle($builder, 28.0, 36.0, $chart->title(), $theme);
@@ -547,7 +549,9 @@ final readonly class SvgRenderer implements RendererInterface
             );
         }
 
-        $labelStep = max(1, (int) ceil($columnCount / 6));
+        // A period label spans as many columns as its text needs, so neighbours never overlap.
+        $labelWidth = 5.6 * max(array_map(static fn (ActivityCell $cell): int => mb_strlen($cell->category), $chart->cells)) + 10.0;
+        $labelStep = max(1, (int) ceil($columnCount / 6), (int) ceil($labelWidth / ($cellSize + $gap)));
 
         foreach ($chart->cells as $index => $cell) {
             $column = intdiv($index, 7);
@@ -564,7 +568,7 @@ final readonly class SvgRenderer implements RendererInterface
                 $cellSize,
                 $fill,
                 $opacity,
-                min(3.0, $cellSize / 4.0),
+                max(min(3.0, $cellSize / 4.0), $cellSize * 0.15),
                 'atelier-chart__activity-cell',
                 $chart,
                 $cell,
@@ -579,8 +583,9 @@ final readonly class SvgRenderer implements RendererInterface
             return;
         }
 
-        $legendY = $chart->height() - 20.0;
-        $legendX = $chart->width() - 150.0;
+        // The key sits under the grid, against its right edge.
+        $legendY = $gridBottom + 24.0;
+        $legendX = $gridX + $gridWidth - 94.0;
         $this->addText($builder, $legendX - 8.0, $legendY + 3.0, 'Less', $theme->mutedTextColor, 9.0, 'end', 500, 'atelier-chart__activity-legend-label');
 
         for ($level = 0; $level < 4; ++$level) {
@@ -1488,7 +1493,7 @@ final readonly class SvgRenderer implements RendererInterface
         $offset = PlotLayout::titleOffset($this->layout);
         $showsLegend = $this->layout->legend && 1 < $seriesCount;
         $radius = max(32.0, min($chart->width() * 0.32, $chart->height() + $offset - ($showsLegend ? 116.0 : 100.0)));
-        $strokeWidth = 1 === $seriesCount ? min(22.0, max(14.0, $radius * 0.15)) : min(16.0, max(12.0, $radius * 0.11));
+        $strokeWidth = 1 === $seriesCount ? max(14.0, $radius * 0.15) : max(12.0, $radius * 0.11);
         $radiusStep = $strokeWidth + 9.0;
 
         if ($showsLegend) {

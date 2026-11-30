@@ -249,6 +249,20 @@ final class SvgRendererTest extends TestCase
     }
 
     #[Test]
+    public function thickensGaugeArcsWithTheirRadius(): void
+    {
+        $strokeWidth = static function (float $width, float $height): float {
+            $svg = self::renderWithLayout(Chart::gauge(78.0)->series('Previous', 64.0)->size($width, $height)->build(), new ChartLayout());
+            self::assertSame(1, preg_match('/class="atelier-chart__gauge-track"[^>]*stroke-width="([\d.]+)"/', $svg, $match));
+
+            return (float) $match[1];
+        };
+
+        self::assertSame(12.0, $strokeWidth(360.0, 220.0));
+        self::assertGreaterThan(24.0, $strokeWidth(720.0, 378.0));
+    }
+
+    #[Test]
     public function rendersAThreeSeriesGaugeAsConcentricArcs(): void
     {
         $chart = Chart::gauge(78.0)
@@ -447,6 +461,47 @@ final class SvgRendererTest extends TestCase
         self::assertSame(7, substr_count($svg, 'class="atelier-chart__activity-day"'));
         self::assertSame(4, substr_count($svg, 'class="atelier-chart__activity-legend-step"'));
         self::assertStringContainsString('data-series="Work" data-category="D15" data-value="0"', $svg);
+    }
+
+    #[Test]
+    public function growsActivityCellsIntoTheSpaceTheyHave(): void
+    {
+        $values = [];
+
+        for ($day = 1; $day <= 63; ++$day) {
+            $values[\sprintf('2026-09-%02d', $day)] = $day % 4;
+        }
+
+        $svg = self::renderWithLayout(Chart::activity()->series('Commits', $values)->size(720.0, 378.0)->build(), new ChartLayout());
+
+        self::assertSame(1, preg_match('/<rect x="[\d.]+" y="[\d.]+" width="([\d.]+)"[^>]*class="atelier-chart__activity-cell"/', $svg, $cell));
+        self::assertGreaterThan(30.0, (float) $cell[1]);
+
+        preg_match_all('/<text x="([\d.]+)"[^>]*class="atelier-chart__activity-period"/', $svg, $periods);
+        $positions = array_map(floatval(...), $periods[1]);
+        for ($index = 1; $index < \count($positions); ++$index) {
+            self::assertGreaterThan(5.6 * 10, $positions[$index] - $positions[$index - 1], 'period labels do not overlap');
+        }
+    }
+
+    #[Test]
+    public function placesTheActivityKeyUnderTheGrid(): void
+    {
+        $values = [];
+
+        for ($day = 1; $day <= 21; ++$day) {
+            $values['D'.$day] = $day % 3;
+        }
+
+        $svg = self::renderWithLayout(Chart::activity()->series('Work', $values)->size(720.0, 600.0)->build(), new ChartLayout());
+
+        preg_match_all('/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"[^>]*class="atelier-chart__activity-cell"/', $svg, $cells);
+        $gridRight = max(array_map(static fn (string $x, string $width): float => (float) $x + (float) $width, $cells[1], $cells[3]));
+        $gridBottom = max(array_map(static fn (string $y, string $width): float => (float) $y + (float) $width, $cells[2], $cells[3]));
+        self::assertSame(1, preg_match('/<text x="([\d.]+)" y="([\d.]+)"[^>]*text-anchor="start"[^>]*class="atelier-chart__activity-legend-label">More/', $svg, $more));
+
+        self::assertEqualsWithDelta($gridBottom + 27.0, (float) $more[2], 0.01);
+        self::assertLessThan($gridRight, (float) $more[1]);
     }
 
     #[Test]
