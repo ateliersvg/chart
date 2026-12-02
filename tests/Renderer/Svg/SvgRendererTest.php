@@ -945,7 +945,7 @@ final class SvgRendererTest extends TestCase
         self::assertEqualsWithDelta($y - FrameBuilder::TITLE_BAND / 2.0, $bareY, 0.01, 'half the title band goes above the strip');
 
         $values = [];
-        for ($hour = 0; $hour < 24; ++$hour) {
+        for ($hour = 0; 24 > $hour; ++$hour) {
             $values[\sprintf('%02d:00', $hour)] = $hour % 5;
         }
         [$cellY, $cellHeight] = $strip(Chart::activity()->strip()->title('Requests')->series('Requests', $values)->size(480.0, 180.0)->build(), new ChartLayout(), 'atelier-chart__activity-cell');

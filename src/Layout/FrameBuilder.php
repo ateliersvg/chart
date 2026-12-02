@@ -243,7 +243,7 @@ final readonly class FrameBuilder
 
     private function assertReadable(PlotFrame $frame): PlotFrame
     {
-        if ($frame->plot->width < 1.0 || $frame->plot->height < self::MINIMUM_PLOT_HEIGHT) {
+        if (1.0 > $frame->plot->width || self::MINIMUM_PLOT_HEIGHT > $frame->plot->height) {
             throw new InvalidArgumentException('The chart is too small for its legend and plot. Increase its dimensions or reduce the number of series.');
         }
 

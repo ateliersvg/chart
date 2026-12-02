@@ -409,7 +409,7 @@ final readonly class SvgRenderer implements RendererInterface
         $centerX = $frame->plot->x + $frame->plot->width / 2.0;
         $centerY = $frame->plot->y + $frame->plot->height / 2.0;
         $radius = min($frame->plot->width / 2.0 - self::RADAR_LABEL_WIDTH, $frame->plot->height / 2.0 - self::RADAR_LABEL_INSET);
-        if ($radius < self::RADAR_MINIMUM_RADIUS) {
+        if (self::RADAR_MINIMUM_RADIUS > $radius) {
             throw new InvalidArgumentException('The radar chart is too small for its legend and axes. Increase its size or reduce its series.');
         }
         $axisCount = count($chart->categories);
@@ -726,7 +726,7 @@ final readonly class SvgRenderer implements RendererInterface
         // The legend rows hang under the strip; strip and legend are centered in the plot together.
         $legendHeight = 0 < $rows ? FrameBuilder::CATEGORY_ROW + ($rows - 1) * FrameBuilder::LEGEND_ROW : 0.0;
         $stripHeight = min(FrameBuilder::STRIP_THICKNESS, $frame->plot->height - $legendHeight);
-        if ($stripHeight < self::STRIP_MINIMUM_THICKNESS) {
+        if (self::STRIP_MINIMUM_THICKNESS > $stripHeight) {
             throw new InvalidArgumentException('The strip legend is too tall for the chart. Increase its size or hide the legend.');
         }
         $top = $frame->plot->y + ($frame->plot->height - $legendHeight - $stripHeight) / 2.0;
@@ -1677,7 +1677,7 @@ final readonly class SvgRenderer implements RendererInterface
         $low = 0.0;
         $high = $width / 2.0;
 
-        for ($step = 0; $step < 40; ++$step) {
+        for ($step = 0; 40 > $step; ++$step) {
             $middle = ($low + $high) / 2.0;
             if ($fits($middle)) {
                 $low = $middle;
