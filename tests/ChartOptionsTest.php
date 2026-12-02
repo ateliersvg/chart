@@ -79,6 +79,20 @@ final class ChartOptionsTest extends TestCase
     }
 
     #[Test]
+    public function rejectsALayoutOrAttributesOfAnotherType(): void
+    {
+        foreach (['layout', 'attributes'] as $key) {
+            try {
+                /* @phpstan-ignore argument.type */
+                ChartOptions::fromArray([$key => 'x']);
+                self::fail('Expected an exception for '.$key);
+            } catch (InvalidArgumentException $exception) {
+                self::assertStringContainsString('"'.$key.'"', $exception->getMessage());
+            }
+        }
+    }
+
+    #[Test]
     public function rejectsAFormatterOfAnotherType(): void
     {
         $this->expectException(InvalidArgumentException::class);

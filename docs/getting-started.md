@@ -134,9 +134,11 @@ $svg = Chart::render($model, [
 | `attributes` | `SvgRenderOptions` or array | no classes, no `data-*` |
 | `formatter` | `ValueFormatterInterface` | `CompactValueFormatter` |
 
-A lone `Theme` second is a shortcut for `['theme' => ...]`. The named arguments `theme`,
-`formatter`, `options` and `layout` keep working, and each replaces the matching value. An
-unknown key throws an `InvalidArgumentException`.
+In the array form, `layout` and `attributes` also take arrays; `new ChartOptions()` takes the
+objects. A lone `Theme` second is a shortcut for `['theme' => ...]`. The named arguments
+`theme`, `formatter` and `options` of earlier versions keep working, and `layout` is a named
+shortcut for the parts to draw. Each replaces the matching value. An unknown key, or a value
+of the wrong type, throws an `InvalidArgumentException`.
 
 ## Include CSS and data hooks
 
