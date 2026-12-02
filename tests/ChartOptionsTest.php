@@ -13,6 +13,7 @@ use Atelier\Chart\Layout\LegendPosition;
 use Atelier\Chart\Layout\TitlePosition;
 use Atelier\Chart\Renderer\Svg\SvgRenderOptions;
 use Atelier\Chart\Theme\Theme;
+use Atelier\Layout\Geometry\Insets;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -52,6 +53,22 @@ final class ChartOptionsTest extends TestCase
         self::assertSame(16.0, $options->layout->padding?->left);
         self::assertTrue($options->attributes->dataAttributes);
         self::assertFalse($options->attributes->classes);
+    }
+
+    #[Test]
+    public function readsLayoutObjectsInsideTheArrayForm(): void
+    {
+        $options = ChartOptions::fromArray(['layout' => [
+            'title' => TitlePosition::Bottom,
+            'legend' => LegendPosition::Bottom,
+            'keys' => Keys::every(2),
+            'padding' => Insets::all(4.0),
+        ]]);
+
+        self::assertSame(TitlePosition::Bottom, $options->layout->title);
+        self::assertSame(LegendPosition::Bottom, $options->layout->legend);
+        self::assertEquals(Keys::every(2), $options->layout->keys);
+        self::assertEquals(Insets::all(4.0), $options->layout->padding);
     }
 
     #[Test]

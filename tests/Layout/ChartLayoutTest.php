@@ -69,6 +69,25 @@ final class ChartLayoutTest extends TestCase
         self::assertEquals(Keys::using($label), ChartLayout::fromArray(['keys' => $label])->keys);
     }
 
+    #[Test]
+    public function takesTheOptionObjectsInAnArray(): void
+    {
+        $padding = new Insets(4.0, 8.0, 12.0, 16.0);
+        $keys = Keys::every(2);
+        $layout = ChartLayout::fromArray([
+            'title' => TitlePosition::Bottom,
+            'legend' => LegendPosition::Right,
+            'keys' => $keys,
+            'padding' => $padding,
+        ]);
+
+        self::assertSame(TitlePosition::Bottom, $layout->title);
+        self::assertSame(LegendPosition::Right, $layout->legend);
+        self::assertSame($keys, $layout->keys);
+        self::assertSame($padding, $layout->padding);
+        self::assertEquals(new ChartLayout(TitlePosition::Bottom, LegendPosition::Right, true, $keys, $padding), $layout);
+    }
+
     /**
      * @param int|float|list<int|float> $padding
      */
@@ -113,17 +132,18 @@ final class ChartLayoutTest extends TestCase
     {
         yield 'unknown option' => [['legnd' => false], 'Unknown chart layout option "legnd". Use one of: title, legend, axes, keys, padding.'];
         yield 'removed key option' => [['key' => false], 'Unknown chart layout option "key".'];
-        yield 'title of another type' => [['title' => 'no'], 'The chart layout option "title" must be a boolean, "top" or "bottom", "no" given.'];
+        yield 'title of another type' => [['title' => 'no'], 'The chart layout option "title" must be a boolean, "top", "bottom" or a Atelier\\Chart\\Layout\\TitlePosition, "no" given.'];
         yield 'title position of the legend' => [['title' => 'right'], 'The chart layout option "title"'];
-        yield 'legend of another type' => [['legend' => 1], 'The chart layout option "legend" must be a boolean, "auto", "top", "bottom" or "right", int given.'];
+        yield 'legend of another type' => [['legend' => 1], 'The chart layout option "legend" must be a boolean, "auto", "top", "bottom", "right" or a Atelier\\Chart\\Layout\\LegendPosition, int given.'];
         yield 'unknown legend position' => [['legend' => 'left'], 'The chart layout option "legend"'];
         yield 'axes of another type' => [['axes' => 'no'], 'The chart layout option "axes" must be a boolean.'];
-        yield 'keys of another type' => [['keys' => true], 'The chart layout option "keys" must be "auto", "all", a step or a closure, bool given.'];
+        yield 'title of the legend type' => [['title' => LegendPosition::Top], 'The chart layout option "title"'];
+        yield 'keys of another type' => [['keys' => true], 'The chart layout option "keys" must be "auto", "all", a step, a closure or a Atelier\\Chart\\Layout\\Keys, bool given.'];
         yield 'unknown keys mode' => [['keys' => 'some'], 'The chart layout option "keys"'];
         yield 'keys step of zero' => [['keys' => 0], 'The chart layout option "keys" must be a step of 1 or more, 0 given.'];
-        yield 'empty padding' => [['padding' => []], 'The chart layout option "padding" must be a number or a list of 1 to 4 numbers.'];
-        yield 'padding of five values' => [['padding' => [1, 2, 3, 4, 5]], 'The chart layout option "padding" must be a number or a list of 1 to 4 numbers.'];
-        yield 'padding as a map' => [['padding' => ['top' => 4]], 'The chart layout option "padding" must be a number or a list of 1 to 4 numbers.'];
+        yield 'empty padding' => [['padding' => []], 'The chart layout option "padding" must be a number, a list of 1 to 4 numbers or a Atelier\\Layout\\Geometry\\Insets.'];
+        yield 'padding of five values' => [['padding' => [1, 2, 3, 4, 5]], 'The chart layout option "padding" must be a number, a list of 1 to 4 numbers or a Atelier\\Layout\\Geometry\\Insets.'];
+        yield 'padding as a map' => [['padding' => ['top' => 4]], 'The chart layout option "padding" must be a number, a list of 1 to 4 numbers or a Atelier\\Layout\\Geometry\\Insets.'];
         yield 'negative padding' => [['padding' => [4, -1]], 'The chart layout option "padding" must not be negative, -1 given.'];
         yield 'non-numeric padding' => [['padding' => [4, '8']], 'The chart layout option "padding" must hold numbers, "8" given.'];
         yield 'padding of another type' => [['padding' => 'wide'], 'The chart layout option "padding" must hold numbers, "wide" given.'];

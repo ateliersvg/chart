@@ -28,11 +28,11 @@ use Atelier\Layout\Geometry\Insets;
  * A hidden part gives its room back to the plot.
  *
  * @phpstan-type ChartLayoutArray array{
- *     title?: bool|'top'|'bottom',
- *     legend?: bool|'auto'|'top'|'bottom'|'right',
+ *     title?: TitlePosition|bool|'top'|'bottom',
+ *     legend?: LegendPosition|bool|'auto'|'top'|'bottom'|'right',
  *     axes?: bool,
- *     keys?: 'auto'|'all'|int|\Closure(string, int): ?string,
- *     padding?: int|float|list<int|float>,
+ *     keys?: Keys|'auto'|'all'|int|\Closure(string, int): ?string,
+ *     padding?: Insets|int|float|list<int|float>,
  * }
  */
 final readonly class ChartLayout
@@ -84,30 +84,33 @@ final readonly class ChartLayout
 
     private static function title(mixed $title): TitlePosition|bool
     {
-        if (\is_bool($title)) {
+        if (\is_bool($title) || $title instanceof TitlePosition) {
             return $title;
         }
         if (\is_string($title) && null !== $position = TitlePosition::tryFrom($title)) {
             return $position;
         }
 
-        throw new InvalidArgumentException(\sprintf('The chart layout option "title" must be a boolean, "top" or "bottom", %s given.', self::describe($title)));
+        throw new InvalidArgumentException(\sprintf('The chart layout option "title" must be a boolean, "top", "bottom" or a %s, %s given.', TitlePosition::class, self::describe($title)));
     }
 
     private static function legend(mixed $legend): LegendPosition|bool
     {
-        if (\is_bool($legend)) {
+        if (\is_bool($legend) || $legend instanceof LegendPosition) {
             return $legend;
         }
         if (\is_string($legend) && null !== $position = LegendPosition::tryFrom($legend)) {
             return $position;
         }
 
-        throw new InvalidArgumentException(\sprintf('The chart layout option "legend" must be a boolean, "auto", "top", "bottom" or "right", %s given.', self::describe($legend)));
+        throw new InvalidArgumentException(\sprintf('The chart layout option "legend" must be a boolean, "auto", "top", "bottom", "right" or a %s, %s given.', LegendPosition::class, self::describe($legend)));
     }
 
     private static function keys(mixed $keys): Keys
     {
+        if ($keys instanceof Keys) {
+            return $keys;
+        }
         if ('auto' === $keys) {
             return Keys::auto();
         }
@@ -125,18 +128,21 @@ final readonly class ChartLayout
             return Keys::using($keys);
         }
 
-        throw new InvalidArgumentException(\sprintf('The chart layout option "keys" must be "auto", "all", a step or a closure, %s given.', self::describe($keys)));
+        throw new InvalidArgumentException(\sprintf('The chart layout option "keys" must be "auto", "all", a step, a closure or a %s, %s given.', Keys::class, self::describe($keys)));
     }
 
     /**
-     * Reads a number, or a list of 1 to 4 numbers in the CSS order: all sides; vertical and
+     * Reads an Insets, a number, or a list of 1 to 4 numbers in the CSS order: all sides; vertical and
      * horizontal; top, horizontal and bottom; top, right, bottom and left.
      */
     private static function padding(mixed $padding): Insets
     {
+        if ($padding instanceof Insets) {
+            return $padding;
+        }
         $values = \is_array($padding) ? $padding : [$padding];
         if (!array_is_list($values) || [] === $values || 4 < \count($values)) {
-            throw new InvalidArgumentException('The chart layout option "padding" must be a number or a list of 1 to 4 numbers.');
+            throw new InvalidArgumentException(\sprintf('The chart layout option "padding" must be a number, a list of 1 to 4 numbers or a %s.', Insets::class));
         }
 
         $sides = [];
