@@ -41,6 +41,9 @@ final class StripChartBuilder
         return $this;
     }
 
+    /**
+     * @deprecated since 0.8, render with `layout: ['legend' => false]` instead; it applies to every family
+     */
     public function withoutLegend(): self
     {
         $this->legend = false;

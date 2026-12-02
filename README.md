@@ -163,6 +163,13 @@ echo Chart::render($model, options: new SvgRenderOptions(
 Enable these options when a stylesheet or script needs to address chart elements.
 They also apply to `Chart::renderDocument()` and `SvgRenderer`.
 
+Leave out the title, the legend, the axes, or the activity key with `layout`; the plot
+takes the room they free:
+
+```php
+echo Chart::render($model, layout: ['legend' => false, 'axes' => false]);
+```
+
 ## Error handling
 
 Invalid or incompatible input throws `Atelier\Chart\Exception\InvalidArgumentException`.

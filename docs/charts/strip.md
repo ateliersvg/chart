@@ -68,15 +68,14 @@ echo Chart::render($model);
 ### A compact strip without a legend
 
 <figure class="product-output product-output--chart">
-<img src="../images/strip-without-legend.svg" alt="withoutLegend() leaves only the title and weighted segments on a 480 by 160 canvas.">
-<figcaption>withoutLegend() leaves only the title and weighted segments on a 480 by 160 canvas.</figcaption>
+<img src="../images/strip-without-legend.svg" alt="Without its legend, the strip shows only the title and weighted segments on a 480 by 160 canvas.">
+<figcaption>Without its legend, the strip shows only the title and weighted segments on a 480 by 160 canvas.</figcaption>
 </figure>
 
 ```php
 $model = Chart::strip()
     ->title('Material composition')
     ->description('Four materials weighted 4 to 2 to 3 to 1.')
-    ->withoutLegend()
     ->size(480, 160)
     ->segment(4, 'Paper')
     ->segment(2, 'Ink')
@@ -84,7 +83,7 @@ $model = Chart::strip()
     ->segment(1, 'Glue')
     ->build();
 
-echo Chart::render($model);
+echo Chart::render($model, layout: ['legend' => false]);
 ```
 
 [Full PHP example](../../examples/variants/strip/without-legend.php).
@@ -120,7 +119,7 @@ echo Chart::render($model, Atelier\Chart\Theme\Theme::warm()->with(
 | `segment(float $weight, string $label, ?string $color)` | required | appends a segment in input order; color defaults to the theme palette |
 | `title(string)` | `Strip` | heading above the strip |
 | `description(string)` | none | accessible description of the data |
-| `withoutLegend()` | legend shown | hides the label and color key |
+| `withoutLegend()` | legend shown | hides the label and color key; deprecated, render with `layout: ['legend' => false]` |
 | `size(float, float)` | 720 by 240 | canvas size; minimum 320 by 160 |
 
 Weights must be positive and finite, and their sum must remain finite. The builder
@@ -138,7 +137,7 @@ narrower than a screen pixel; the renderer does not enforce a minimum visible wi
 would change the proportions.
 
 The legend wraps on narrow canvases. A canvas too short for its rows or too narrow for a
-label is rejected; increase its size or use `withoutLegend()`.
+label is rejected; increase its size or render with `layout: ['legend' => false]`.
 
 With `SvgRenderOptions(dataAttributes: true)`, the SVG exposes `data-label`, `data-weight`, and `data-ratio` on each segment. The accessible
 data summary preserves every label and weight in input order. The renderer adds no time

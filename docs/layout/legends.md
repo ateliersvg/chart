@@ -48,6 +48,16 @@ vertical space. Pie legends adapt between side and two-column layouts. When labe
 number of entries cannot fit the requested dimensions, rendering throws a package
 `InvalidArgumentException` with a size-specific message instead of clipping the output.
 
-Strip charts show one legend entry per distinct label and resolved color pair. Use
-`withoutLegend()` on the strip builder to hide that legend. Other families choose legend
-visibility and placement in the renderer; there is no general legend configuration object.
+Strip charts show one legend entry per distinct label and resolved color pair.
+
+## Hide a legend
+
+Render with `layout: ['legend' => false]` to leave the legend out of any family; the plot
+takes its room. See [Parts to draw](overview.md#parts-to-draw).
+
+```php
+echo Chart::render($model, layout: ['legend' => false]);
+```
+
+The strip builder's `withoutLegend()` does the same for strips. It is deprecated in favor
+of the layout. Placement stays automatic; there is no legend position setting yet.
