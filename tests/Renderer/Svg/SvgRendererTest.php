@@ -628,10 +628,10 @@ final class SvgRendererTest extends TestCase
         self::assertSame(['Production', 'Pause', 'Production'], array_map(static fn ($node): string => (string) $node['data-label'], $segments));
         self::assertSame('12', (string) $segments[0]['data-weight']);
         self::assertSame('0.125', (string) $segments[1]['data-ratio']);
-        self::assertEqualsWithDelta(332, (float) $segments[0]['width'], 0.001);
-        self::assertEqualsWithDelta(83, (float) $segments[1]['width'], 0.001);
+        self::assertEqualsWithDelta(334, (float) $segments[0]['width'], 0.001);
+        self::assertEqualsWithDelta(83.5, (float) $segments[1]['width'], 0.001);
         self::assertEqualsWithDelta(360, (float) $segments[1]['x'], 0.001);
-        self::assertEqualsWithDelta(692, (float) $segments[2]['x'] + (float) $segments[2]['width'], 0.001);
+        self::assertEqualsWithDelta(694, (float) $segments[2]['x'] + (float) $segments[2]['width'], 0.001);
         self::assertSame(2, substr_count($svg, 'class="atelier-chart__strip-legend-label"'));
         self::assertStringNotContainsString('available', $svg);
         self::assertStringNotContainsString('data-state=', $svg);
@@ -691,7 +691,7 @@ final class SvgRendererTest extends TestCase
         $many = new \SimpleXMLElement($render(1000));
         $first = $one->xpath('//*[@class="atelier-chart__strip-segment"]')[0];
         $scaled = $many->xpath('//*[@class="atelier-chart__strip-segment"]')[0];
-        self::assertEqualsWithDelta(0.664, (float) $first['width'], 0.001);
+        self::assertEqualsWithDelta(0.668, (float) $first['width'], 0.001);
         self::assertEqualsWithDelta((float) $first['width'], (float) $scaled['width'], 0.001);
     }
 
@@ -892,6 +892,31 @@ final class SvgRendererTest extends TestCase
         self::assertGreaterThan($radius, $bareRadius);
         self::assertEqualsWithDelta((64.0 + 274.0) / 2.0, $bareCenterY, 0.01, 'the disc is centered under the title');
         self::assertEqualsWithDelta(64.0 + $radius, $centerY, 0.01);
+    }
+
+    #[Test]
+    public function centersAStripAtItsThickness(): void
+    {
+        $strip = static function (ChartModel $model, ChartLayout $layout, string $class): array {
+            self::assertSame(1, preg_match('/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)"[^>]*class="'.$class.'/', self::renderWithLayout($model, $layout), $rect));
+
+            return [(float) $rect[1], (float) $rect[2]];
+        };
+        $segments = Chart::strip()->title('Cycle')->segment(1, 'A')->segment(2, 'B')->size(480.0, 300.0)->build();
+
+        [$y, $height] = $strip($segments, new ChartLayout(legend: false), 'atelier-chart__strip-segment');
+        [$bareY] = $strip($segments, new ChartLayout(title: false, legend: false), 'atelier-chart__strip-segment');
+        self::assertSame(PlotLayout::STRIP_THICKNESS, $height);
+        self::assertEqualsWithDelta((64.0 + 274.0) / 2.0, $y + $height / 2.0, 0.01);
+        self::assertEqualsWithDelta($y - PlotLayout::TITLE_BAND / 2.0, $bareY, 0.01, 'half the title band goes above the strip');
+
+        $values = [];
+        for ($hour = 0; $hour < 24; ++$hour) {
+            $values[\sprintf('%02d:00', $hour)] = $hour % 5;
+        }
+        [$cellY, $cellHeight] = $strip(Chart::activity()->strip()->title('Requests')->series('Requests', $values)->size(480.0, 180.0)->build(), new ChartLayout(), 'atelier-chart__activity-cell');
+        self::assertSame(PlotLayout::STRIP_THICKNESS, $cellHeight, 'the cells take the room under the title');
+        self::assertEqualsWithDelta((64.0 + 154.0 - PlotLayout::CATEGORY_ROW) / 2.0, $cellY + $cellHeight / 2.0, 0.01);
     }
 
     #[Test]

@@ -49,6 +49,14 @@ final readonly class PlotLayout
      */
     public const float PIE_LEGEND_ROW = 24.0;
 
+    /**
+     * The thickest a strip grows. A taller strip reads as a block rather than a band, so the
+     * strip keeps this thickness and centers in the room it has.
+     *
+     * @internal
+     */
+    public const float STRIP_THICKNESS = 56.0;
+
     /** The padding above the title band. */
     private const float TOP = 12.0;
 

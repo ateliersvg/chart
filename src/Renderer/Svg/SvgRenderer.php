@@ -72,6 +72,12 @@ final readonly class SvgRenderer implements RendererInterface
 
     private const float GAUGE_MINIMUM_RADIUS = 32.0;
 
+    /** The thinnest strip that still shows its segments. */
+    private const float STRIP_MINIMUM_THICKNESS = 20.0;
+
+    /** The shortest activity strip cell. */
+    private const float ACTIVITY_STRIP_MINIMUM_THICKNESS = 24.0;
+
     /** The smallest pie disc; one with its legend under it stops at the larger one. */
     private const float PIE_MINIMUM_RADIUS = 24.0;
     private const float PIE_MINIMUM_RADIUS_WITH_LEGEND = 34.0;
@@ -633,23 +639,22 @@ final readonly class SvgRenderer implements RendererInterface
         $lastCell = $chart->cells[array_key_last($chart->cells)];
         // The current label shares the title row: the row stays while either shows.
         $titleRow = $this->layout->title || null !== $lastCell->label;
-        $left = 28.0;
-        $right = 28.0;
-        $top = $titleRow ? 82.0 : 82.0 - PlotLayout::TITLE_BAND;
-        $bottom = 66.0;
-        $plotWidth = $chart->width() - $left - $right;
-        $columnWidth = $plotWidth / count($chart->cells);
+        $frame = (new PlotLayout())->radial($chart->width(), $chart->height(), 0, new ChartLayout(title: $titleRow));
+        $left = $frame->plot->x;
+        $columnWidth = $frame->plot->width / count($chart->cells);
         if ($columnWidth < 2.0) {
             throw new InvalidArgumentException('The activity strip is too dense for its width. Increase its width or reduce its cells.');
         }
-        $cellHeight = max(24.0, min(56.0, $chart->height() - $top - $bottom));
+        // The cells and their bound labels under them are centered in the plot.
+        $cellHeight = max(self::ACTIVITY_STRIP_MINIMUM_THICKNESS, min(PlotLayout::STRIP_THICKNESS, $frame->plot->height - PlotLayout::CATEGORY_ROW));
+        $top = $frame->plot->y + max(0.0, ($frame->plot->height - PlotLayout::CATEGORY_ROW - $cellHeight) / 2.0);
         $cellGap = min(2.0, $columnWidth * 0.22);
         $maximum = $chart->maximum();
 
-        $this->renderTitle($builder, 28.0, 36.0, $chart->title(), $theme);
+        $this->renderTitle($builder, $left, $frame->titleBaseline, $chart->title(), $theme);
 
         if (null !== $lastCell->label) {
-            $this->addText($builder, $chart->width() - $right, 36.0, $lastCell->label, $lastCell->color ?? $theme->textColor, 13.0, 'end', 600, 'atelier-chart__activity-current');
+            $this->addText($builder, $frame->plot->right(), $frame->titleBaseline, $lastCell->label, $lastCell->color ?? $theme->textColor, 13.0, 'end', 600, 'atelier-chart__activity-current');
         }
 
         foreach ($chart->cells as $index => $cell) {
@@ -672,11 +677,11 @@ final readonly class SvgRenderer implements RendererInterface
             );
         }
 
-        $labelY = $top + $cellHeight + 24.0;
+        $labelY = $top + $cellHeight + PlotLayout::CATEGORY_ROW;
         $firstCell = $chart->cells[0];
 
         $this->addText($builder, $left, $labelY, $firstCell->category, $theme->mutedTextColor, 10.0, 'start', 550, 'atelier-chart__activity-bound');
-        $this->addText($builder, $chart->width() - $right, $labelY, $lastCell->category, $theme->mutedTextColor, 10.0, 'end', 550, 'atelier-chart__activity-bound');
+        $this->addText($builder, $frame->plot->right(), $labelY, $lastCell->category, $theme->mutedTextColor, 10.0, 'end', 550, 'atelier-chart__activity-bound');
 
         if (null !== $chart->summary) {
             $this->addText($builder, $chart->width() / 2.0, $labelY, $chart->summary, $theme->textColor, 11.0, 'middle', 650, 'atelier-chart__activity-summary');
@@ -685,9 +690,9 @@ final readonly class SvgRenderer implements RendererInterface
 
     private function renderStrip(Builder $builder, StripChart $chart, Theme $theme): void
     {
-        $left = 28.0;
-        $top = 72.0 - PlotLayout::titleOffset($this->layout);
-        $plotWidth = $chart->width() - 2.0 * $left;
+        $frame = (new PlotLayout())->radial($chart->width(), $chart->height(), 0, $this->layout);
+        $left = $frame->plot->x;
+        $plotWidth = $frame->plot->width;
         $showsLegend = $chart->showsLegend && $this->layout->legend;
         $total = $chart->totalWeight();
         $paletteIndices = [];
@@ -705,13 +710,15 @@ final readonly class SvgRenderer implements RendererInterface
         $columns = max(1, (int) floor($plotWidth / 150.0));
         $columnWidth = $plotWidth / $columns;
         $rows = $showsLegend ? (int) ceil(count($legend) / $columns) : 0;
-        $bottom = 28.0 + $rows * 22.0;
-        $stripHeight = min(56.0, $chart->height() - $top - $bottom);
-        if ($stripHeight < 20.0) {
+        // The legend rows hang under the strip; strip and legend are centered in the plot together.
+        $legendHeight = 0 < $rows ? PlotLayout::CATEGORY_ROW + ($rows - 1) * PlotLayout::LEGEND_ROW : 0.0;
+        $stripHeight = min(PlotLayout::STRIP_THICKNESS, $frame->plot->height - $legendHeight);
+        if ($stripHeight < self::STRIP_MINIMUM_THICKNESS) {
             throw new InvalidArgumentException('The strip legend is too tall for the chart. Increase its size or hide the legend.');
         }
+        $top = $frame->plot->y + ($frame->plot->height - $legendHeight - $stripHeight) / 2.0;
 
-        $this->renderTitle($builder, $left, 36.0, $chart->title(), $theme);
+        $this->renderTitle($builder, $left, $frame->titleBaseline, $chart->title(), $theme);
         $offset = 0.0;
         $lastIndex = array_key_last($chart->segments);
 
@@ -731,7 +738,7 @@ final readonly class SvgRenderer implements RendererInterface
                 throw new InvalidArgumentException('The strip legend label is too wide for the chart. Increase its width or hide the legend.');
             }
             $x = $left + ($index % $columns) * $columnWidth;
-            $y = $top + $stripHeight + 28.0 + intdiv($index, $columns) * 22.0;
+            $y = $top + $stripHeight + PlotLayout::CATEGORY_ROW + intdiv($index, $columns) * PlotLayout::LEGEND_ROW;
             $this->addRect($builder, $x, $y - 7.0, 12.0, 4.0, $color, 2.0, 'atelier-chart__strip-legend-mark');
             $this->addText($builder, $x + 19.0, $y, $label, $theme->textColor, 11.0, 'start', 600, 'atelier-chart__strip-legend-label');
         }
