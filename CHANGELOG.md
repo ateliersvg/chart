@@ -20,6 +20,13 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
   overlap. A label that would pass the right edge is left out.
 - Gauge arcs thicken with their radius, past the former 16 px and 22 px limits. A thick
   arc takes its room from the radius and stays clear of the title, legend, and bounds.
+- One band layout for every chart family: the title, legend rows, scales, and edge padding
+  of radar, gauge, pie, strip, and activity charts come from the constants bar and line
+  charts use. Their titles sit at the 26 px edge on the 34 px baseline.
+- Pie, donut, radar, gauge, and activity calendar marks take the largest size that fits
+  their plot and are centered in it. The former width caps of the wide pie disc (20.5% of
+  the width) and of the gauge (32%) are gone.
+- Gauge bounds hidden with the axes give their row back to the arc.
 
 ### Deprecated
 
@@ -29,6 +36,16 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 
 - Legends of vertical stacked and diverging bar charts measured on their own plot. A
   series name that fits is no longer rejected as too wide.
+- Radar title and legend kept in place when the axes are hidden, instead of moving 36 px
+  left.
+- Strips and activity strip cells, which stop at 56 px thick, centered in their plot. A
+  hidden title or legend no longer leaves a blank band under the strip, and activity strip
+  cells take the room above their bounds instead of leaving 66 px blank under them.
+- Gauges bounded by their width centered in their plot instead of resting on the bottom
+  edge, so a hidden title or legend grows the arc.
+- Pie disc without its legend placed under the title like the disc with a legend.
+- Horizontal stacked and diverging bars without axes keep the 26 px edge padding under the
+  plot instead of 30 px.
 
 ## 0.7.0 - 2026-09-11
 

@@ -79,12 +79,19 @@ echo Chart::render($model, layout: new ChartLayout(legend: false));
 | `axes` | tick labels, grid lines, axis names, radar levels, and gauge bounds |
 | `key` | the intensity key of an activity chart |
 
-Category labels and the zero baseline stay: they identify the marks. A hidden title,
-legend, or activity key gives its room back to the plot, so the same model draws larger
-marks. Hidden axes free the scale margin of bar, line, area, scatter, and bubble charts;
-radar levels and gauge bounds sit inside the chart and free no room. An activity strip
-draws no key and no axes, so those two parts leave it unchanged. An unknown part or a
-value that is not a boolean throws a package `InvalidArgumentException`.
+Category labels and the zero baseline stay: they identify the marks. Every chart family
+cuts its canvas into the same bands: the title, one band per legend row, the scales, and
+an edge padding. A hidden part takes its band with it, and the plot grows into the room.
+Bars, lines, and areas stretch to fill the plot. Pie, donut, radar, gauge, and activity
+calendar marks keep their shape: they take the largest size that fits the plot and are
+centered in it. A strip and the cells of an activity strip stop at 56 pixels thick and are
+centered in the room left.
+
+Hidden axes free the scale margins of bar, line, area, scatter, bubble, stacked, and
+diverging charts, and the room of the bounds under a gauge. Radar levels sit inside the
+radar and free no room. An activity strip draws no key and no axes, so those two parts
+leave it unchanged. An unknown part or a value that is not a boolean throws a package
+`InvalidArgumentException`.
 
 ## Automatic behavior
 
