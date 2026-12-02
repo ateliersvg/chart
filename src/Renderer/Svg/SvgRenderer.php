@@ -64,6 +64,14 @@ final readonly class SvgRenderer implements RendererInterface
 
     private const float RADAR_MINIMUM_RADIUS = 32.0;
 
+    /** How far the gauge bounds sit under the ends of the arc, past half of its stroke. */
+    private const float GAUGE_BOUND_GAP = 16.0;
+
+    /** The least distance from the gauge center to the baseline of its bounds. */
+    private const float GAUGE_BOUND_OFFSET = 27.0;
+
+    private const float GAUGE_MINIMUM_RADIUS = 32.0;
+
     public function __construct(
         private ValueFormatterInterface $valueFormatter = new CompactValueFormatter(),
         private PathGeometry $geometry = new PathGeometry(),
@@ -1508,24 +1516,26 @@ final readonly class SvgRenderer implements RendererInterface
 
     private function renderGauge(Builder $builder, Gauge $chart, Theme $theme): void
     {
-        $centerX = $chart->width() / 2.0;
         $series = $chart->series();
         $seriesCount = count($series);
-        $offset = PlotLayout::titleOffset($this->layout);
         $showsLegend = $this->layout->legend && 1 < $seriesCount;
-        // The arc thickens with its radius. The band reserves half of a stroke this thick above
-        // and below the arc; a thicker arc takes its overflow from the radius and lifts the center.
-        [$thickness, $minimumStroke, $reservedStroke] = 1 === $seriesCount ? [0.15, 14.0, 22.0] : [0.11, 12.0, 16.0];
-        $band = $chart->height() + $offset - ($showsLegend ? 116.0 : 100.0);
-        $radius = max(32.0, min($chart->width() * 0.32, $band, ($band + $reservedStroke) / (1.0 + $thickness)));
+        $frame = (new PlotLayout())->radial($chart->width(), $chart->height(), $showsLegend ? 1 : 0, $this->layout);
+        $plot = $frame->plot;
+        // The arc thickens with its radius. The gauge is the largest that fits the plot with its
+        // stroke and its bounds, centered in it.
+        [$thickness, $minimumStroke] = 1 === $seriesCount ? [0.15, 14.0] : [0.11, 12.0];
+        $radius = max(self::GAUGE_MINIMUM_RADIUS, $this->gaugeRadius($plot->width, $plot->height, $thickness, $minimumStroke));
         $strokeWidth = max($minimumStroke, $radius * $thickness);
-        $overflow = max(0.0, ($strokeWidth - $reservedStroke) / 2.0);
-        $centerY = $chart->height() - 38.0 - $overflow;
-        $boundY = $centerY + max(27.0, $strokeWidth / 2.0 + 16.0);
+        $boundOffset = max(self::GAUGE_BOUND_OFFSET, $strokeWidth / 2.0 + self::GAUGE_BOUND_GAP);
+        $below = $this->layout->axes ? max($strokeWidth / 2.0, $boundOffset) : $strokeWidth / 2.0;
+        $gaugeHeight = $radius + $strokeWidth / 2.0 + $below;
+        $centerX = $plot->x + $plot->width / 2.0;
+        $centerY = $plot->y + ($plot->height - $gaugeHeight) / 2.0 + $radius + $strokeWidth / 2.0;
+        $boundY = $centerY + $boundOffset;
         $radiusStep = $strokeWidth + 9.0;
+        $columnWidth = $plot->width / $seriesCount;
 
         if ($showsLegend) {
-            $columnWidth = ($chart->width() - 52.0) / $seriesCount;
             foreach ($series as $gaugeSeries) {
                 $label = $gaugeSeries->name.' '.$this->formatValue($gaugeSeries->value).$chart->unit;
                 if (18.0 + 6.5 * mb_strlen($label) > $columnWidth) {
@@ -1534,7 +1544,7 @@ final readonly class SvgRenderer implements RendererInterface
             }
         }
 
-        $this->renderTitle($builder, 26.0, 34.0, $chart->title(), $theme);
+        $this->renderTitle($builder, $plot->x, $frame->titleBaseline, $chart->title(), $theme);
         foreach ($series as $seriesIndex => $gaugeSeries) {
             $seriesRadius = $radius - $seriesIndex * $radiusStep;
             $color = $gaugeSeries->color ?? $theme->colorAt($seriesIndex);
@@ -1562,11 +1572,11 @@ final readonly class SvgRenderer implements RendererInterface
             }
 
             if ($showsLegend) {
-                $legendX = 26.0 + $seriesIndex * (($chart->width() - 52.0) / $seriesCount);
+                $legendX = $plot->x + $seriesIndex * $columnWidth;
                 $this->addRect(
                     $builder,
                     $legendX,
-                    53.0 - $offset,
+                    $frame->legendBaseline - 7.0,
                     12.0,
                     4.0,
                     $color,
@@ -1576,7 +1586,7 @@ final readonly class SvgRenderer implements RendererInterface
                 $this->addText(
                     $builder,
                     $legendX + 18.0,
-                    60.0 - $offset,
+                    $frame->legendBaseline,
                     $gaugeSeries->name.' '.$this->formatValue($gaugeSeries->value).$chart->unit,
                     $theme->mutedTextColor,
                     10.5,
@@ -1619,6 +1629,27 @@ final readonly class SvgRenderer implements RendererInterface
             'end',
             500,
             'atelier-chart__gauge-bound',
+        );
+    }
+
+    /**
+     * The largest radius whose arc, stroke, and bounds fit the given room. The stroke is
+     * max($minimumStroke, $radius * $thickness); the bounds sit under the center when the
+     * axes show.
+     */
+    private function gaugeRadius(float $width, float $height, float $thickness, float $minimumStroke): float
+    {
+        // Under the center: half a stroke, or the baseline of the bounds, like a category baseline.
+        $boundRoom = $this->layout->axes ? self::GAUGE_BOUND_OFFSET : 0.0;
+        $boundGap = $this->layout->axes ? self::GAUGE_BOUND_GAP : 0.0;
+
+        return min(
+            ($width - $minimumStroke) / 2.0,
+            $width / (2.0 + $thickness),
+            $height - $boundRoom - $minimumStroke / 2.0,
+            ($height - $boundRoom) / (1.0 + $thickness / 2.0),
+            $height - $boundGap - $minimumStroke,
+            ($height - $boundGap) / (1.0 + $thickness),
         );
     }
 

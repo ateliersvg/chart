@@ -846,6 +846,36 @@ final class SvgRendererTest extends TestCase
     }
 
     #[Test]
+    public function growsTheGaugeIntoEveryHiddenPart(): void
+    {
+        $model = Chart::gauge(60.0)->title('Load')->series('Previous', 40.0)->size(480.0, 280.0)->build();
+        $radius = static function (ChartLayout $layout) use ($model): float {
+            self::assertSame(1, preg_match('/d="M [\d.]+ [\d.]+ A ([\d.]+) /', self::renderWithLayout($model, $layout), $arc));
+
+            return (float) $arc[1];
+        };
+        $shown = $radius(new ChartLayout());
+
+        foreach ([new ChartLayout(title: false), new ChartLayout(legend: false), new ChartLayout(axes: false)] as $layout) {
+            self::assertGreaterThan($shown, $radius($layout));
+        }
+    }
+
+    #[Test]
+    public function centersAGaugeBoundByItsWidth(): void
+    {
+        $svg = self::renderWithLayout(Chart::gauge(60.0)->size(320.0, 480.0)->build(), new ChartLayout(axes: false));
+
+        self::assertSame(1, preg_match('/d="M [\d.]+ ([\d.]+) A ([\d.]+) [^"]*"[^>]*class="atelier-chart__gauge-track"[^>]*stroke-width="([\d.]+)"/', $svg, $arc));
+        [, $centerY, $radius, $strokeWidth] = array_map(floatval(...), $arc);
+        $top = $centerY - $radius - $strokeWidth / 2.0;
+        $bottom = $centerY + $strokeWidth / 2.0;
+
+        self::assertGreaterThan(64.0 + 10.0, $top, 'the width bounds the arc');
+        self::assertEqualsWithDelta($top - 64.0, 454.0 - $bottom, 0.01, 'the arc is centered in its plot');
+    }
+
+    #[Test]
     public function hidesTheStripLegendThroughTheModelOrTheLayout(): void
     {
         $withoutLegend = self::renderWithLayout(Chart::strip()->withoutLegend()->segment(1, 'A')->build(), new ChartLayout());
