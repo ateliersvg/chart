@@ -25,9 +25,11 @@ use Atelier\Chart\Theme\Theme;
 use Atelier\Svg\Document;
 
 /**
+ * @phpstan-import-type ChartLayoutArray from ChartLayout
+ *
  * @phpstan-type ChartOptionsArray array{
  *     theme?: Theme,
- *     layout?: ChartLayout|array{title?: bool, legend?: bool, axes?: bool, key?: bool},
+ *     layout?: ChartLayout|ChartLayoutArray,
  *     attributes?: SvgRenderOptions|array{classes?: bool, dataAttributes?: bool},
  *     formatter?: ValueFormatterInterface,
  * }
@@ -119,9 +121,9 @@ final class Chart
      * SvgRenderOptions fourth, by position or by name. Each of them replaces the matching
      * value of the ChartOptions.
      *
-     * @param ChartOptions|Theme|ChartOptionsArray|null                                    $theme   every option, or the theme alone
-     * @param ChartOptions|SvgRenderOptions|ChartOptionsArray|null                         $options every option, or the SVG attributes alone
-     * @param ChartLayout|array{title?: bool, legend?: bool, axes?: bool, key?: bool}|null $layout
+     * @param ChartOptions|Theme|ChartOptionsArray|null            $theme   every option, or the theme alone
+     * @param ChartOptions|SvgRenderOptions|ChartOptionsArray|null $options every option, or the SVG attributes alone
+     * @param ChartLayout|ChartLayoutArray|null                    $layout
      */
     public static function render(
         ChartModel $model,
@@ -138,9 +140,9 @@ final class Chart
     /**
      * Renders a chart as an atelier/svg Document, with the arguments of render().
      *
-     * @param ChartOptions|Theme|ChartOptionsArray|null                                    $theme
-     * @param ChartOptions|SvgRenderOptions|ChartOptionsArray|null                         $options
-     * @param ChartLayout|array{title?: bool, legend?: bool, axes?: bool, key?: bool}|null $layout
+     * @param ChartOptions|Theme|ChartOptionsArray|null            $theme
+     * @param ChartOptions|SvgRenderOptions|ChartOptionsArray|null $options
+     * @param ChartLayout|ChartLayoutArray|null                    $layout
      */
     public static function renderDocument(
         ChartModel $model,
@@ -155,9 +157,9 @@ final class Chart
     }
 
     /**
-     * @param ChartOptions|Theme|ChartOptionsArray|null                                    $theme
-     * @param ChartOptions|SvgRenderOptions|ChartOptionsArray|null                         $options
-     * @param ChartLayout|array{title?: bool, legend?: bool, axes?: bool, key?: bool}|null $layout
+     * @param ChartOptions|Theme|ChartOptionsArray|null            $theme
+     * @param ChartOptions|SvgRenderOptions|ChartOptionsArray|null $options
+     * @param ChartLayout|ChartLayoutArray|null                    $layout
      */
     private static function options(
         ChartOptions|Theme|array|null $theme,

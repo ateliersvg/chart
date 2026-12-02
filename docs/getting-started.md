@@ -130,14 +130,14 @@ $svg = Chart::render($model, [
 | Key | Type | Default |
 |---|---|---|
 | `theme` | `Theme` | `Theme::default()` |
-| `layout` | `ChartLayout` or array | every part drawn |
+| `layout` | `ChartLayout` or array | every part drawn, in its family place |
 | `attributes` | `SvgRenderOptions` or array | no classes, no `data-*` |
 | `formatter` | `ValueFormatterInterface` | `CompactValueFormatter` |
 
 In the array form, `layout` and `attributes` also take arrays; `new ChartOptions()` takes the
 objects. A lone `Theme` second is a shortcut for `['theme' => ...]`. The named arguments
 `theme`, `formatter` and `options` of earlier versions keep working, and `layout` is a named
-shortcut for the parts to draw. Each replaces the matching value. An unknown key, or a value
+shortcut for the [layout](layout/overview.md#layout). Each replaces the matching value. An unknown key, or a value
 of the wrong type, throws an `InvalidArgumentException`.
 
 ## Include CSS and data hooks

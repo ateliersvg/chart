@@ -61,8 +61,8 @@ The renderer reserves fixed regions for the title, plot, category labels, and op
 legend. Horizontal stacked and diverging bars use additional space for category labels.
 
 Pie and donut charts change layout at 520 pixels: wide charts place the legend beside
-the plot, while narrower charts place it below. Sparklines hide their endpoint labels
-below 48 pixels high.
+the plot, while narrower charts place it below, unless the layout sets the legend
+position. Sparklines hide their endpoint labels below 48 pixels high.
 
-These are size-dependent renderer rules. Margins, breakpoints, and plot alignment do
-not currently have public setters.
+The `padding` option of the [layout](overview.md#layout) sets the outer margins.
+Breakpoints and plot alignment have no public setters.

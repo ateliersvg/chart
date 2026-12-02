@@ -8,8 +8,12 @@ use Atelier\Chart\ChartOptions;
 use Atelier\Chart\Exception\InvalidArgumentException;
 use Atelier\Chart\Formatter\CompactValueFormatter;
 use Atelier\Chart\Layout\ChartLayout;
+use Atelier\Chart\Layout\Keys;
+use Atelier\Chart\Layout\LegendPosition;
+use Atelier\Chart\Layout\TitlePosition;
 use Atelier\Chart\Renderer\Svg\SvgRenderOptions;
 use Atelier\Chart\Theme\Theme;
+use Atelier\Layout\Geometry\Insets;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -17,6 +21,7 @@ use PHPUnit\Framework\TestCase;
 
 #[CoversClass(ChartOptions::class)]
 #[UsesClass(ChartLayout::class)]
+#[UsesClass(Keys::class)]
 final class ChartOptionsTest extends TestCase
 {
     #[Test]
@@ -36,15 +41,34 @@ final class ChartOptionsTest extends TestCase
     {
         $options = ChartOptions::fromArray([
             'theme' => Theme::mono(),
-            'layout' => ['axes' => false],
+            'layout' => ['axes' => false, 'legend' => 'bottom', 'keys' => 2, 'padding' => [8, 16]],
             'attributes' => ['dataAttributes' => true],
         ]);
 
         self::assertEquals(Theme::mono(), $options->theme);
         self::assertFalse($options->layout->axes);
-        self::assertTrue($options->layout->title);
+        self::assertSame(TitlePosition::Top, $options->layout->title);
+        self::assertSame(LegendPosition::Bottom, $options->layout->legend);
+        self::assertEquals(Keys::every(2), $options->layout->keys);
+        self::assertSame(16.0, $options->layout->padding?->left);
         self::assertTrue($options->attributes->dataAttributes);
         self::assertFalse($options->attributes->classes);
+    }
+
+    #[Test]
+    public function readsLayoutObjectsInsideTheArrayForm(): void
+    {
+        $options = ChartOptions::fromArray(['layout' => [
+            'title' => TitlePosition::Bottom,
+            'legend' => LegendPosition::Bottom,
+            'keys' => Keys::every(2),
+            'padding' => Insets::all(4.0),
+        ]]);
+
+        self::assertSame(TitlePosition::Bottom, $options->layout->title);
+        self::assertSame(LegendPosition::Bottom, $options->layout->legend);
+        self::assertEquals(Keys::every(2), $options->layout->keys);
+        self::assertEquals(Insets::all(4.0), $options->layout->padding);
     }
 
     #[Test]
@@ -54,8 +78,8 @@ final class ChartOptionsTest extends TestCase
         $copy = $options->with(layout: ['legend' => false]);
 
         self::assertEquals(Theme::mono(), $copy->theme);
-        self::assertTrue($copy->layout->title);
-        self::assertFalse($copy->layout->legend);
+        self::assertSame(TitlePosition::Top, $copy->layout->title);
+        self::assertNull($copy->layout->legend);
         self::assertEquals($options, $options->with());
     }
 
