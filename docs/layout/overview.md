@@ -116,21 +116,23 @@ Without `padding`, each family keeps its edges: 12 pixels above the title, 26 on
 sides, and 13 under a gauge. A padding replaces them on all four sides, in the CSS order:
 one value for every side; vertical and horizontal; top, horizontal, and bottom; or top,
 right, bottom, and left. The value column, category row, and day column of the scales sit
-inside it, and every row under the plot holds its labels down to their descent: the
-category or value row, the axis name of a scatter or bubble chart, the bottom radar labels,
-the gauge bounds, the rows of a pie, strip, or activity chart, and the bottom legend and
-title bands. With a padding of 0 the plot reaches the canvas edge less those columns and
-rows, and the lowest text ends on the edge.
+inside it.
 
-On the sides, a padding also holds what the labels and marks need, from estimated text
-widths: the value column widens to the longest tick label, the category column of a
-horizontal bar chart to the longest category, a radar shrinks to keep its side labels in,
-and scatter and bubble plots keep room for a point on a bound of the domain. A label that
-would still cross the padding, such as the last category label of a line chart, moves back
-inside it. Without `padding`, these labels may reach into the family edges as before. Text
-is never wrapped: a title wider than the room starts at the left padding and runs past
-the right one. A padding too large for the chart throws an `InvalidArgumentException` that
-names it.
+A chart draws a little past its plot and scale rows: the descent of the labels under a
+row, the axis name under a scatter scale, the bottom radar labels, a point on a bound of
+the domain, the percentages of pie rows, and the period labels of an activity calendar.
+That overhang lives in the padding. A padding smaller than it is raised to it, so with a
+padding of 0 the lowest text ends on the canvas edge instead of crossing it. A padding equal
+to a family's edges renders exactly as no padding. A band under the plot keeps the overhang
+between the band and the scale row.
+
+The overhang is fixed, not measured from the text. A tick label wider than the 36 pixel
+value column, a category label wider than the 82 pixel column of a horizontal bar chart,
+the last tick label centered on the right edge of the plot, a category label wider than its
+band, or a radar side label longer than its 48 pixel allowance can cross a small padding,
+as they cross the family edges today. A full bubble on a side of the domain can cross it by
+2 pixels. A padding too large for the chart throws an `InvalidArgumentException` that names
+it.
 
 One layout serves charts of every family. An option a family has no part for is ignored:
 `keys` on a pie, `'right'` on a bar chart. An unknown option, a value of the wrong type, an

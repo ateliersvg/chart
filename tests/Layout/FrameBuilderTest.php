@@ -121,11 +121,12 @@ final class FrameBuilderTest extends TestCase
 
         $wide = $layout->pie(720.0, 420.0, 1, true, new ChartLayout());
         self::assertSame(394.0, $wide->plot->bottom());
-        $column = $layout->pieLegendColumn(720.0, 420.0, new ChartLayout());
+        $column = $layout->pieLegendColumn(720.0, $wide, new ChartLayout());
         self::assertEqualsWithDelta($column->x - 26.0, $wide->plot->right(), 1e-9);
         self::assertSame(42.0, $column->y, 'the legend column starts under the title band');
         self::assertSame(408.0, $column->bottom());
-        self::assertSame(12.0, $layout->pieLegendColumn(720.0, 420.0, new ChartLayout(title: false))->y);
+        $untitled = new ChartLayout(title: false);
+        self::assertSame(12.0, $layout->pieLegendColumn(720.0, $layout->pie(720.0, 420.0, 1, true, $untitled), $untitled)->y);
 
         $bare = $layout->pie(720.0, 420.0, 1, true, new ChartLayout(legend: false));
         self::assertSame(668.0, $bare->plot->width, 'a hidden legend gives its column back');
@@ -175,7 +176,7 @@ final class FrameBuilderTest extends TestCase
         self::assertSame(36.0, $cartesian->plot->x, 'the value column stays');
         self::assertSame(720.0, $cartesian->plot->right());
         self::assertSame(74.0, $cartesian->plot->y, 'title band, one legend row and the plot gap');
-        self::assertSame(389.0, $cartesian->plot->bottom(), 'the category row stays, down to its descent');
+        self::assertSame(389.0, $cartesian->plot->bottom(), 'the category row stays, and the padding is raised to its descent');
         self::assertSame(417.0, $cartesian->categoryBaseline);
         self::assertSame(22.0, $cartesian->titleBaseline);
         self::assertSame($cartesian->plot->width, $layout->cartesianWidth(720.0, $zero));
@@ -190,9 +191,19 @@ final class FrameBuilderTest extends TestCase
         self::assertSame(300.0, $radial->plot->bottom());
         self::assertSame(480.0, $layout->radialWidth(480.0, $zero));
 
-        self::assertSame(297.0, $layout->gauge(480.0, 300.0, 0, $zero)->plot->bottom(), 'the gauge edge goes, the descent of its bounds stays');
+        self::assertSame(297.0, $layout->gauge(480.0, 300.0, 0, $zero)->plot->bottom(), 'the gauge edge is raised to the descent of its bounds');
         self::assertSame(300.0, $layout->gauge(480.0, 300.0, 0, new ChartLayout(axes: false, padding: Insets::zero()))->plot->bottom());
-        self::assertSame(38.0, $layout->activityCalendar(480.0, 300.0, $zero)->plot->x);
+        $calendar = $layout->activityCalendar(480.0, 300.0, $zero);
+        self::assertSame(38.0, $calendar->plot->x);
+        self::assertSame(462.0, $calendar->plot->right(), 'the period labels keep their overhang');
+        self::assertSame(295.0, $calendar->plot->bottom() + FrameBuilder::KEY_ROW, 'the key keeps the foot of its steps');
+        self::assertSame(471.0, $layout->pie(480.0, 300.0, 1, false, $zero)->plot->right(), 'pie rows keep their overhang');
+        $points = $layout->cartesian(480.0, 300.0, 0, new ChartLayout(title: false, axes: false, padding: Insets::zero()), numericX: true, mark: 6.75);
+        self::assertSame(6.75, $points->plot->x);
+        self::assertSame(473.25, $points->plot->right());
+        self::assertSame(293.25, $points->plot->bottom());
+        self::assertSame(22.0, $points->plot->y, 'the plot gap holds a point');
+        self::assertSame(28.0, $layout->cartesian(480.0, 300.0, 0, new ChartLayout(title: false, legend: false, axes: false, padding: Insets::zero()), numericX: true, mark: 28.0)->plot->y, 'a full bubble reaches past the plot gap');
         self::assertSame(480.0, $layout->pie(480.0, 300.0, 1, false, new ChartLayout(legend: false, padding: Insets::zero()))->plot->width);
     }
 
@@ -205,12 +216,15 @@ final class FrameBuilderTest extends TestCase
         self::assertSame(56.0, $frame->plot->x, 'the padding and the value column');
         self::assertSame(700.0, $frame->plot->right());
         self::assertSame(32.0, $frame->plot->y, 'the padding and the plot gap');
-        self::assertSame(379.0, $frame->plot->bottom(), 'the padding and the category row');
+        self::assertSame(382.0, $frame->plot->bottom(), 'the padding, which holds the descent of the category row, and the row');
 
-        $column = $layout->pieLegendColumn(720.0, 420.0, new ChartLayout(padding: new Insets(10.0, 20.0, 10.0, 20.0)));
+        $padded = new ChartLayout(padding: new Insets(10.0, 20.0, 10.0, 20.0));
+        $pie = $layout->pie(720.0, 420.0, 1, true, $padded);
+        self::assertSame(406.0, $pie->plot->bottom(), 'the bottom padding is raised to what the column reaches under the plot');
+        $column = $layout->pieLegendColumn(720.0, $pie, $padded);
         self::assertSame(40.0, $column->y);
         self::assertSame(700.0, $column->right());
-        self::assertSame(410.0, $column->bottom());
+        self::assertSame(420.0, $column->bottom());
     }
 
     #[Test]
@@ -234,7 +248,8 @@ final class FrameBuilderTest extends TestCase
         self::assertSame(386.0, $frame->titleBaseline, 'the title band starts under the descent of the category row');
         self::assertSame(30.0, FrameBuilder::titleOffset(new ChartLayout(title: TitlePosition::Bottom)));
 
-        $column = $layout->pieLegendColumn(720.0, 420.0, new ChartLayout(title: TitlePosition::Bottom));
+        $bottomTitle = new ChartLayout(title: TitlePosition::Bottom);
+        $column = $layout->pieLegendColumn(720.0, $layout->pie(720.0, 420.0, 1, true, $bottomTitle), $bottomTitle);
         self::assertSame(12.0, $column->y);
         self::assertSame(364.0, $column->bottom(), 'the column stops at the title band');
     }

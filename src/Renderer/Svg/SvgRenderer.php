@@ -34,10 +34,8 @@ use Atelier\Chart\Model\StackedBarChart;
 use Atelier\Chart\Model\StripChart;
 use Atelier\Chart\Model\StripSegment;
 use Atelier\Chart\Renderer\RendererInterface;
-use Atelier\Chart\Scale\Domain;
 use Atelier\Chart\Scale\LinearScale;
 use Atelier\Chart\Theme\Theme;
-use Atelier\Layout\Geometry\Insets;
 use Atelier\Svg\Document;
 use Atelier\Svg\Dumper\CompactXmlDumper;
 use Atelier\Svg\Element\Builder;
@@ -102,21 +100,6 @@ final readonly class SvgRenderer implements RendererInterface
 
     /** The end of a pie legend value from the left of the legend column. */
     private const float PIE_LEGEND_VALUE_X = 176.0;
-
-    /** The estimated width of a character, in em, as the gauge label measures it. */
-    private const float CHARACTER_EM = 0.6;
-
-    /** The distance from the plot to the end of a value label on its left. */
-    private const float VALUE_LABEL_OFFSET = 11.0;
-
-    /** The distance from the plot to the end of a category label on its left, in a horizontal bar chart. */
-    private const float CATEGORY_LABEL_OFFSET = 12.0;
-
-    /** Without a padding, how near the right edge the percentages of pie rows end. */
-    private const float PIE_ROW_EDGE = 17.0;
-
-    /** Without a padding, how near the right edge an activity period label may end. */
-    private const float ACTIVITY_PERIOD_EDGE = 8.0;
 
     /** How far the first strip legend row above a strip sits under its top: its ascent. */
     private const float STRIP_LEGEND_ASCENT = 11.0;
@@ -205,9 +188,8 @@ final readonly class SvgRenderer implements RendererInterface
 
     private function renderCartesian(Builder $builder, CartesianChart $chart, Theme $theme): void
     {
-        $reach = new Insets(0.0, 0.0, 0.0, $this->layout->axes ? $this->valueLabelReach($this->tickLabels($chart->values(), $chart->domain)) : 0.0);
-        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, (new FrameBuilder())->cartesianWidth($chart->width(), $this->layout, $reach)) : 0;
-        $frame = (new FrameBuilder())->cartesian($chart->width(), $chart->height(), $legendRows, $this->layout, reach: $reach);
+        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, (new FrameBuilder())->cartesianWidth($chart->width(), $this->layout)) : 0;
+        $frame = (new FrameBuilder())->cartesian($chart->width(), $chart->height(), $legendRows, $this->layout);
         $scale = LinearScale::forValues($chart->values(), $frame->plot->bottom(), $frame->plot->y, domain: $chart->domain);
 
         $this->renderTitle($builder, $frame->plot->x, $frame->titleBaseline, $chart->title(), $theme);
@@ -431,7 +413,7 @@ final readonly class SvgRenderer implements RendererInterface
         // The radar and its category labels fit the plot, centered in it.
         $centerX = $frame->plot->x + $frame->plot->width / 2.0;
         $centerY = $frame->plot->y + $frame->plot->height / 2.0;
-        $radius = min($frame->plot->width / 2.0 - $this->radarLabelWidth($chart->categories), $frame->plot->height / 2.0 - self::RADAR_LABEL_INSET);
+        $radius = min($frame->plot->width / 2.0 - self::RADAR_LABEL_WIDTH, $frame->plot->height / 2.0 - self::RADAR_LABEL_INSET);
         if (self::RADAR_MINIMUM_RADIUS > $radius) {
             throw $this->tooSmall('The radar chart is too small for its legend and axes. Increase its size or reduce its series.');
         }
@@ -645,7 +627,7 @@ final readonly class SvgRenderer implements RendererInterface
 
             $labelX = $gridX + $column * ($cellSize + $gap);
             $label = 0 === $row ? $this->layout->keys->label($cell->category, $column, $labelStep) : null;
-            if (null !== $label && $labelX + self::CATEGORY_CHARACTER_WIDTH * mb_strlen($label) <= $this->rightLimit($chart->width(), self::ACTIVITY_PERIOD_EDGE)) {
+            if (null !== $label && $labelX + self::CATEGORY_CHARACTER_WIDTH * mb_strlen($label) <= $plot->right() + FrameBuilder::PERIOD_OVERHANG) {
                 $this->addText($builder, $labelX, $top - 11.0, $label, $theme->mutedTextColor, 9.0, 'start', 500, 'atelier-chart__activity-period');
             }
         }
@@ -795,12 +777,10 @@ final readonly class SvgRenderer implements RendererInterface
 
     private function renderStackedBars(Builder $builder, StackedBarChart $chart, Theme $theme): void
     {
-        $tickLabels = $this->tickLabels($chart->totals());
-        $reach = $this->barReach($chart->orientation, $chart->categories, $tickLabels);
-        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, $this->barPlotWidth($chart->width(), $chart->orientation, $reach)) : 0;
+        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, $this->barPlotWidth($chart->width(), $chart->orientation)) : 0;
         $frame = BarOrientation::Horizontal === $chart->orientation
-            ? (new FrameBuilder())->horizontalBar($chart->width(), $chart->height(), $legendRows, $this->layout, $reach)
-            : (new FrameBuilder())->cartesian($chart->width(), $chart->height(), $legendRows, $this->layout, reach: $reach);
+            ? (new FrameBuilder())->horizontalBar($chart->width(), $chart->height(), $legendRows, $this->layout)
+            : (new FrameBuilder())->cartesian($chart->width(), $chart->height(), $legendRows, $this->layout);
 
         $this->renderTitle($builder, $frame->plot->x, $frame->titleBaseline, $chart->title(), $theme);
 
@@ -977,44 +957,19 @@ final readonly class SvgRenderer implements RendererInterface
         }
     }
 
-    private function barPlotWidth(float $width, BarOrientation $orientation, Insets $reach): float
+    private function barPlotWidth(float $width, BarOrientation $orientation): float
     {
         return BarOrientation::Horizontal === $orientation
-            ? (new FrameBuilder())->horizontalBarWidth($width, $this->layout, $reach)
-            : (new FrameBuilder())->cartesianWidth($width, $this->layout, $reach);
-    }
-
-    /**
-     * How far the labels of a bar chart reach past its plot: the value labels on the left of
-     * a vertical one; the category labels on the left and the last value label on the right
-     * of a horizontal one. Hidden axes draw no value labels.
-     *
-     * @param non-empty-list<string> $categories
-     * @param non-empty-list<string> $tickLabels
-     */
-    private function barReach(BarOrientation $orientation, array $categories, array $tickLabels): Insets
-    {
-        $axes = $this->layout->axes;
-        if (BarOrientation::Horizontal !== $orientation) {
-            return new Insets(0.0, 0.0, 0.0, $axes ? $this->valueLabelReach($tickLabels) : 0.0);
-        }
-
-        $longest = max(array_map(fn (string $category): float => $this->textWidth($category, 11.0), $categories));
-
-        return new Insets(0.0, $axes ? $this->textWidth($tickLabels[array_key_last($tickLabels)], 10.5) / 2.0 : 0.0, 0.0, self::CATEGORY_LABEL_OFFSET + $longest);
+            ? (new FrameBuilder())->horizontalBarWidth($width, $this->layout)
+            : (new FrameBuilder())->cartesianWidth($width, $this->layout);
     }
 
     private function renderDivergingBars(Builder $builder, DivergingBarChart $chart, Theme $theme): void
     {
-        // Both directions share one magnitude scale: the labels run from the most negative to the
-        // most positive tick.
-        $magnitudes = LinearScale::forValues([0.0, $chart->maximumMagnitude()], 1.0, 0.0, 4)->ticks();
-        $tickLabels = [$this->formatValue(-max($magnitudes)), ...array_map($this->formatValue(...), $magnitudes)];
-        $reach = $this->barReach($chart->orientation, $chart->categories, $tickLabels);
-        $legendRows = null !== $this->layout->legend ? $this->legendRows($chart->series, $this->barPlotWidth($chart->width(), $chart->orientation, $reach)) : 0;
+        $legendRows = null !== $this->layout->legend ? $this->legendRows($chart->series, $this->barPlotWidth($chart->width(), $chart->orientation)) : 0;
         $frame = BarOrientation::Horizontal === $chart->orientation
-            ? (new FrameBuilder())->horizontalBar($chart->width(), $chart->height(), $legendRows, $this->layout, $reach)
-            : (new FrameBuilder())->cartesian($chart->width(), $chart->height(), $legendRows, $this->layout, reach: $reach);
+            ? (new FrameBuilder())->horizontalBar($chart->width(), $chart->height(), $legendRows, $this->layout)
+            : (new FrameBuilder())->cartesian($chart->width(), $chart->height(), $legendRows, $this->layout);
 
         $this->renderTitle($builder, $frame->plot->x, $frame->titleBaseline, $chart->title(), $theme);
         if (null !== $this->layout->legend) {
@@ -1316,7 +1271,7 @@ final readonly class SvgRenderer implements RendererInterface
             $legendY = 0.0;
         } elseif ($beside) {
             // The legend column is centered on the disc.
-            $column = $frameBuilder->pieLegendColumn($chart->width(), $chart->height(), $this->layout);
+            $column = $frameBuilder->pieLegendColumn($chart->width(), $frame, $this->layout);
             $legendX = $column->x;
             $valueX = min(self::PIE_LEGEND_VALUE_X, $column->width);
             $legendY = $centerY - ($sliceCount - 1) * 15.0;
@@ -1335,9 +1290,9 @@ final readonly class SvgRenderer implements RendererInterface
         $angle = -M_PI / 2.0;
         $total = $chart->total();
 
-        // Two columns of rows share the room from the plot to the right limit: an item mark,
-        // its label, and its percentage ending at the limit.
-        $rowRoom = $this->rightLimit($chart->width(), self::PIE_ROW_EDGE) - $plot->x;
+        // Two columns of rows share the width of the plot and the overhang past it: an item
+        // mark, its label, and its percentage ending at the end of that room.
+        $rowRoom = $plot->width + FrameBuilder::PIE_ROW_OVERHANG;
         $secondColumnX = $rowRoom / 2.0 + 9.5;
         $rowValueX = $rowRoom / 2.0 - 9.5;
 
@@ -1431,18 +1386,10 @@ final readonly class SvgRenderer implements RendererInterface
 
     private function renderPointChart(Builder $builder, PointChart $chart, Theme $theme): void
     {
-        // A point at a bound of the domain reaches past the plot by its radius and half its
-        // stroke; the last x tick label by half its width.
-        $mark = PointChartKind::Bubble === $chart->kind ? $this->geometry->bubbleRadius(1.0, 1.0) + 1.0 : 6.75;
-        $xLabels = $this->tickLabels($chart->xValues(), $chart->xDomain);
-        $reach = new Insets(
-            $mark,
-            max($mark, $this->layout->axes ? $this->textWidth($xLabels[array_key_last($xLabels)], 10.5) / 2.0 : 0.0),
-            $mark,
-            $this->layout->axes ? max($mark, $this->valueLabelReach($this->tickLabels($chart->yValues(), $chart->yDomain))) : $mark,
-        );
-        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, (new FrameBuilder())->cartesianWidth($chart->width(), $this->layout, $reach)) : 0;
-        $frame = (new FrameBuilder())->cartesian($chart->width(), $chart->height(), $legendRows, $this->layout, numericX: true, reach: $reach);
+        // A point on a bound of the domain reaches past the plot by its radius and half its stroke.
+        $mark = PointChartKind::Bubble === $chart->kind ? $this->geometry->bubbleRadius(1.0, 1.0) + 1.0 : 5.5 + 2.5 / 2.0;
+        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, (new FrameBuilder())->cartesianWidth($chart->width(), $this->layout, true, $mark)) : 0;
+        $frame = (new FrameBuilder())->cartesian($chart->width(), $chart->height(), $legendRows, $this->layout, numericX: true, mark: $mark);
         $xScale = LinearScale::forValues($chart->xValues(), $frame->plot->x, $frame->plot->right(), domain: $chart->xDomain);
         $yScale = LinearScale::forValues($chart->yValues(), $frame->plot->bottom(), $frame->plot->y, domain: $chart->yDomain);
 
@@ -1759,7 +1706,7 @@ final readonly class SvgRenderer implements RendererInterface
         $labelsVisible = $chart->height() >= 48.0;
         $top = $labelsVisible ? 7.0 : 4.0;
         $bottom = $chart->height() - ($labelsVisible ? 18.0 : 4.0);
-        $scale = LinearScale::forValues($chart->values, $bottom, $top, 4, domain: Domain::automatic());
+        $scale = LinearScale::forValues($chart->values, $bottom, $top, 4, domain: \Atelier\Chart\Scale\Domain::automatic());
         $step = ($right - $left) / (count($chart->values) - 1);
         $color = $chart->color ?? $theme->colorAt(0);
         $path = '';
@@ -2046,61 +1993,6 @@ final readonly class SvgRenderer implements RendererInterface
         $this->addText($builder, $x, $y, $label, $theme->mutedTextColor, 11.0, $anchor, 500, 'atelier-chart__category-label');
     }
 
-    /**
-     * The tick labels of a value scale. Ticks follow the values, not the pixel range.
-     *
-     * @param non-empty-list<float> $values
-     *
-     * @return non-empty-list<string>
-     */
-    private function tickLabels(array $values, ?Domain $domain = null): array
-    {
-        $labels = array_map($this->formatValue(...), LinearScale::forValues($values, 1.0, 0.0, domain: $domain)->ticks());
-
-        return [] === $labels ? ['0'] : $labels;
-    }
-
-    /**
-     * How far value labels reach left of the plot: their offset and the widest of them.
-     *
-     * @param non-empty-list<string> $labels
-     */
-    private function valueLabelReach(array $labels): float
-    {
-        return self::VALUE_LABEL_OFFSET + max(array_map(fn (string $label): float => $this->textWidth($label, 10.5), $labels));
-    }
-
-    /**
-     * The room beside a radar for its left and right labels. With a padding, it grows to the
-     * longest of them, so they stay inside it.
-     *
-     * @param non-empty-list<string> $categories
-     */
-    private function radarLabelWidth(array $categories): float
-    {
-        if (null === $this->layout->padding) {
-            return self::RADAR_LABEL_WIDTH;
-        }
-
-        $longest = max(array_map(fn (string $category): float => $this->textWidth($category, 11.5), $categories));
-
-        return max(self::RADAR_LABEL_WIDTH, self::RADAR_LABEL_GAP + $longest);
-    }
-
-    private function textWidth(string $text, float $fontSize): float
-    {
-        return self::CHARACTER_EM * $fontSize * mb_strlen($text);
-    }
-
-    /**
-     * Where text may end on the right: the padding of the layout, or without one, the edge a
-     * family has always kept for that text.
-     */
-    private function rightLimit(float $width, float $edge): float
-    {
-        return $width - ($this->layout->padding->right ?? $edge);
-    }
-
     /** A sizing error; with a padding set, it names the padding as room to give back. */
     private function tooSmall(string $message): InvalidArgumentException
     {
@@ -2135,7 +2027,6 @@ final readonly class SvgRenderer implements RendererInterface
         if ($this->omits($class)) {
             return;
         }
-        $x = $this->insidePadding($builder, $x, $text, $fontSize, $anchor);
         $builder->text($this->round($x), $this->round($y), $text);
         $builder->attr('fill', $fill);
         $builder->attr('font-size', $this->format($fontSize));
@@ -2143,29 +2034,6 @@ final readonly class SvgRenderer implements RendererInterface
         $builder->attr('text-anchor', $anchor);
         $this->addClass($builder, $class);
         $builder->end();
-    }
-
-    /**
-     * With a padding, moves a text that would cross it on the left or the right back inside,
-     * by its estimated width. A text wider than the room starts at the left padding.
-     */
-    private function insidePadding(Builder $builder, float $x, string $text, float $fontSize, string $anchor): float
-    {
-        $padding = $this->layout->padding;
-        if (null === $padding) {
-            return $x;
-        }
-
-        $width = $this->textWidth($text, $fontSize);
-        $start = match ($anchor) {
-            'middle' => $x - $width / 2.0,
-            'end' => $x - $width,
-            default => $x,
-        };
-        $limit = (float) $builder->getSvg()->getAttribute('width') - $padding->right;
-        $shift = max($padding->left - $start, min(0.0, $limit - ($start + $width)));
-
-        return $x + $shift;
     }
 
     /** Whether the layout leaves out the element of this class. */
