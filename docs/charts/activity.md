@@ -194,8 +194,9 @@ A cell that carries its own color is drawn fully opaque, so the value stops bein
 only the color remains. That color is whatever the application passes; the model attaches no
 meaning to it.
 
-The calendar layout labels its seven rows `Mon` to `Sun` and every sixth column with a cell
-category. Those row labels are fixed text: the model does not verify that the cells are daily
+The calendar layout labels its seven rows `Mon` to `Sun`, and its columns with a cell category:
+at most six labels across, spaced wider when the labels are long so they never overlap. A
+label that would pass the right edge is left out. Those row labels are fixed text: the model does not verify that the cells are daily
 or that the first one falls on a Monday, so a series that does neither is mislabeled. The strip
 layout labels the first and last category at the ends of the row, and draws the label of the
 last cell at the top right.

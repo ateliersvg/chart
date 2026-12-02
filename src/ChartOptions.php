@@ -57,6 +57,12 @@ final readonly class ChartOptions
         if (null !== $theme && !$theme instanceof Theme) {
             throw new InvalidArgumentException(\sprintf('The chart option "theme" must be a %s.', Theme::class));
         }
+        if (!$layout instanceof ChartLayout && !\is_array($layout)) {
+            throw new InvalidArgumentException(\sprintf('The chart option "layout" must be a %s or an array.', ChartLayout::class));
+        }
+        if (!$attributes instanceof SvgRenderOptions && !\is_array($attributes)) {
+            throw new InvalidArgumentException(\sprintf('The chart option "attributes" must be a %s or an array.', SvgRenderOptions::class));
+        }
         if (!$formatter instanceof ValueFormatterInterface) {
             throw new InvalidArgumentException(\sprintf('The chart option "formatter" must be a %s.', ValueFormatterInterface::class));
         }
