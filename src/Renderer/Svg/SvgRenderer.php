@@ -87,7 +87,11 @@ final readonly class SvgRenderer implements RendererInterface
 
     /** The smallest pie disc; one with its legend under it stops at the larger one. */
     private const float PIE_MINIMUM_RADIUS = 24.0;
-    private const float PIE_MINIMUM_RADIUS_WITH_LEGEND = 34.0;
+    private const float PIE_MINIMUM_RADIUS_WITH_LEGEND = 30.0;
+
+    /** How far a legend label of the pie reaches above and below its baseline. */
+    private const float PIE_LEGEND_ASCENT = 11.0;
+    private const float PIE_LEGEND_DESCENT = 3.0;
 
     /** The gap between the cells of an activity calendar. */
     private const float ACTIVITY_CELL_GAP = 4.0;
@@ -1278,13 +1282,14 @@ final readonly class SvgRenderer implements RendererInterface
             $legendY = 0.0;
         } elseif ($wide) {
             // The legend column is centered on the disc.
-            $legendX = $frameBuilder->pieLegendX($chart->width());
+            $column = $frameBuilder->pieLegendColumn($chart->width(), $chart->height(), $this->layout);
+            $legendX = $column->x;
             $legendY = $centerY - ($sliceCount - 1) * 15.0;
-            if ($legendY < $plot->y || $legendY + ($sliceCount - 1) * 30.0 > $plot->bottom()) {
+            if ($column->y > $legendY - self::PIE_LEGEND_ASCENT || $column->bottom() < $legendY + ($sliceCount - 1) * 30.0 + self::PIE_LEGEND_DESCENT) {
                 throw new InvalidArgumentException('The pie chart has too many slices for its height. Increase its height or reduce its slices.');
             }
         } else {
-            if ($radius < self::PIE_MINIMUM_RADIUS_WITH_LEGEND) {
+            if (self::PIE_MINIMUM_RADIUS_WITH_LEGEND > $radius) {
                 throw new InvalidArgumentException('The pie chart has too many slices for its dimensions. Increase its size or reduce its slices.');
             }
             $legendX = $plot->x;

@@ -207,11 +207,16 @@ final readonly class FrameBuilder
     }
 
     /**
-     * The left edge of the legend column of a wide pie chart.
+     * The room the legend column of a wide pie chart may take: from the left edge of the
+     * column to the right edge, and from the end of the title band down to the canvas bottom
+     * less the padding kept above the title band.
      */
-    public function pieLegendX(float $width): float
+    public function pieLegendColumn(float $width, float $height, ChartLayout $layout): Rect
     {
-        return $width * (1.0 - self::PIE_LEGEND_SHARE);
+        $x = $width * (1.0 - self::PIE_LEGEND_SHARE);
+        $top = self::TOP + ($layout->title ? self::TITLE_BAND : 0.0);
+
+        return new Rect($x, $top, max(0.0, $width - self::EDGE - $x), max(0.0, $height - self::TOP - $top));
     }
 
     /**

@@ -918,6 +918,17 @@ final class SvgRendererTest extends TestCase
     }
 
     #[Test]
+    public function fitsTheLegendColumnOfAWidePieUnderTheTitle(): void
+    {
+        $builder = Chart::pie()->title('Share')->size(520.0, 298.0);
+        foreach (range(1, 8) as $slice) {
+            $builder = $builder->slice('S'.$slice, (float) $slice);
+        }
+
+        self::assertSame(8, substr_count(self::renderWithLayout($builder->build(), new ChartLayout()), 'class="atelier-chart__pie-label"'));
+    }
+
+    #[Test]
     public function centersAStripAtItsThickness(): void
     {
         $strip = static function (ChartModel $model, ChartLayout $layout, string $class): array {

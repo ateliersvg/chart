@@ -114,7 +114,11 @@ final class FrameBuilderTest extends TestCase
 
         $wide = $layout->pie(720.0, 420.0, 1, true, new ChartLayout());
         self::assertSame(394.0, $wide->plot->bottom());
-        self::assertEqualsWithDelta($layout->pieLegendX(720.0) - 26.0, $wide->plot->right(), 1e-9);
+        $column = $layout->pieLegendColumn(720.0, 420.0, new ChartLayout());
+        self::assertEqualsWithDelta($column->x - 26.0, $wide->plot->right(), 1e-9);
+        self::assertSame(42.0, $column->y, 'the legend column starts under the title band');
+        self::assertSame(408.0, $column->bottom());
+        self::assertSame(12.0, $layout->pieLegendColumn(720.0, 420.0, new ChartLayout(title: false))->y);
 
         $bare = $layout->pie(720.0, 420.0, 1, true, new ChartLayout(legend: false));
         self::assertSame(668.0, $bare->plot->width, 'a hidden legend gives its column back');
