@@ -31,6 +31,8 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 ### Deprecated
 
 - `StripChartBuilder::withoutLegend()`: render with `layout: ['legend' => false]`.
+- `PlotLayout`: renamed `FrameBuilder` and marked internal. The old name keeps its
+  methods and delegates to `FrameBuilder`.
 
 ### Fixed
 

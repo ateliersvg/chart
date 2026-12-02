@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Atelier\Chart\Tests\Layout;
 
 use Atelier\Chart\Layout\ChartLayout;
+use Atelier\Chart\Layout\FrameBuilder;
+use Atelier\Chart\Layout\PlotFrame;
 use Atelier\Chart\Layout\PlotLayout;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -12,121 +14,23 @@ use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(PlotLayout::class)]
+#[UsesClass(FrameBuilder::class)]
 #[UsesClass(ChartLayout::class)]
+#[UsesClass(PlotFrame::class)]
 final class PlotLayoutTest extends TestCase
 {
     #[Test]
-    public function measuresTheCartesianPlotWidth(): void
+    public function keepsTheFormerNameWorking(): void
     {
         $layout = new PlotLayout();
+        $builder = new FrameBuilder();
+        $bare = new ChartLayout(title: false, axes: false);
 
-        self::assertSame($layout->cartesian(720.0, 420.0)->plot->width, $layout->cartesianWidth(720.0));
-        self::assertSame($layout->cartesian(720.0, 420.0, layout: new ChartLayout(axes: false))->plot->width, $layout->cartesianWidth(720.0, new ChartLayout(axes: false)));
-    }
-
-    #[Test]
-    public function reservesMoreTopSpaceForALegend(): void
-    {
-        $layout = new PlotLayout();
-        $withoutLegend = $layout->cartesian(720.0, 420.0, false);
-        $withLegend = $layout->cartesian(720.0, 420.0, true);
-
-        self::assertSame(64.0, $withoutLegend->plot->y);
-        self::assertSame(86.0, $withLegend->plot->y);
-        self::assertSame(62.0, $withLegend->plot->x);
-        self::assertSame(632.0, $withLegend->plot->width);
-    }
-
-    #[Test]
-    public function reservesSpaceForHorizontalCategoryLabels(): void
-    {
-        $frame = (new PlotLayout())->horizontalBar(720.0, 420.0, true);
-
-        self::assertSame(108.0, $frame->plot->x);
-        self::assertSame(582.0, $frame->plot->width);
-        self::assertSame(362.0, $frame->plot->bottom());
-        self::assertSame($frame->plot->width, (new PlotLayout())->horizontalBarWidth(720.0));
-    }
-
-    #[Test]
-    public function givesTheTitleBandBackWhenTheTitleIsHidden(): void
-    {
-        $frame = (new PlotLayout())->cartesian(720.0, 420.0, 1, new ChartLayout(title: false));
-
-        self::assertSame(56.0, $frame->plot->y);
-        self::assertSame(31.0, $frame->legendBaseline);
-        self::assertSame(30.0, PlotLayout::titleOffset(new ChartLayout(title: false)));
-        self::assertSame(0.0, PlotLayout::titleOffset(new ChartLayout()));
-    }
-
-    #[Test]
-    public function reservesNoLegendRowsWhenTheLegendIsHidden(): void
-    {
-        $frame = (new PlotLayout())->cartesian(720.0, 420.0, 3, new ChartLayout(legend: false));
-
-        self::assertSame(64.0, $frame->plot->y);
-    }
-
-    #[Test]
-    public function givesTheScaleMarginsBackWhenTheAxesAreHidden(): void
-    {
-        $layout = new PlotLayout();
-        $bare = new ChartLayout(axes: false);
-
-        $categories = $layout->cartesian(720.0, 420.0, 0, $bare);
-        self::assertSame(26.0, $categories->plot->x);
-        self::assertSame(366.0, $categories->plot->bottom(), 'category labels keep their row');
-
-        self::assertSame(390.0, $layout->cartesian(720.0, 420.0, 0, $bare, numericX: true)->plot->bottom());
-        self::assertSame(366.0, $layout->cartesian(720.0, 420.0, 0, numericX: true)->plot->bottom());
-
-        $horizontal = $layout->horizontalBar(720.0, 420.0, 0, $bare);
-        self::assertSame(108.0, $horizontal->plot->x, 'category labels keep their column');
-        self::assertSame(394.0, $horizontal->plot->bottom(), 'the value row goes, the edge stays');
-    }
-
-    #[Test]
-    public function cutsTheSameBandsForAChartWithoutSideScales(): void
-    {
-        $layout = new PlotLayout();
-        $frame = $layout->radial(480.0, 300.0, 1, new ChartLayout());
-
-        self::assertSame(26.0, $frame->plot->x);
-        self::assertSame(86.0, $frame->plot->y, 'title, one legend row and the plot gap');
-        self::assertSame(274.0, $frame->plot->bottom());
-        self::assertSame($layout->radialWidth(480.0), $frame->plot->width);
-        self::assertSame(34.0, $frame->titleBaseline);
-        self::assertSame(61.0, $frame->legendBaseline);
-
-        $bare = $layout->radial(480.0, 300.0, 1, new ChartLayout(title: false, legend: false));
-        self::assertSame(34.0, $bare->plot->y);
-        self::assertSame(26.0, $bare->plot->x, 'hidden axes free no side margin here');
-    }
-
-    #[Test]
-    public function putsThePieLegendUnderOrBesideTheDisc(): void
-    {
-        $layout = new PlotLayout();
-
-        $narrow = $layout->pie(480.0, 300.0, 2, false, new ChartLayout());
-        self::assertSame(226.0, $narrow->plot->bottom(), 'two legend rows under the disc');
-        self::assertSame(248.0, $narrow->categoryBaseline);
-
-        $wide = $layout->pie(720.0, 420.0, 1, true, new ChartLayout());
-        self::assertSame(394.0, $wide->plot->bottom());
-        self::assertEqualsWithDelta($layout->pieLegendX(720.0) - 26.0, $wide->plot->right(), 1e-9);
-
-        $bare = $layout->pie(720.0, 420.0, 1, true, new ChartLayout(legend: false));
-        self::assertSame(668.0, $bare->plot->width, 'a hidden legend gives its column back');
-    }
-
-    #[Test]
-    public function givesTheActivityKeyRowBackWhenTheKeyIsHidden(): void
-    {
-        $layout = new PlotLayout();
-
-        self::assertSame(64.0, $layout->activityCalendar(480.0, 300.0, new ChartLayout())->plot->x, 'day labels keep their column');
-        self::assertSame(250.0, $layout->activityCalendar(480.0, 300.0, new ChartLayout())->plot->bottom());
-        self::assertSame(274.0, $layout->activityCalendar(480.0, 300.0, new ChartLayout(key: false))->plot->bottom());
+        self::assertSame(FrameBuilder::TITLE_BAND, PlotLayout::TITLE_BAND);
+        self::assertSame(FrameBuilder::titleOffset($bare), PlotLayout::titleOffset($bare));
+        self::assertSame($builder->cartesianWidth(720.0, $bare), $layout->cartesianWidth(720.0, $bare));
+        self::assertSame($builder->horizontalBarWidth(720.0), $layout->horizontalBarWidth(720.0));
+        self::assertEquals($builder->cartesian(720.0, 420.0, 1, $bare, true), $layout->cartesian(720.0, 420.0, 1, $bare, true));
+        self::assertEquals($builder->horizontalBar(720.0, 420.0, 2, $bare), $layout->horizontalBar(720.0, 420.0, 2, $bare));
     }
 }

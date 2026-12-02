@@ -7,7 +7,7 @@ namespace Atelier\Chart\Tests\Renderer\Svg;
 use Atelier\Chart\Chart;
 use Atelier\Chart\Exception\InvalidArgumentException;
 use Atelier\Chart\Layout\ChartLayout;
-use Atelier\Chart\Layout\PlotLayout;
+use Atelier\Chart\Layout\FrameBuilder;
 use Atelier\Chart\Model\ActivityCell;
 use Atelier\Chart\Model\ActivityChart;
 use Atelier\Chart\Model\CartesianChart;
@@ -51,7 +51,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(StripSegment::class)]
 #[UsesClass(LinearScale::class)]
 #[UsesClass(ChartLayout::class)]
-#[UsesClass(PlotLayout::class)]
+#[UsesClass(FrameBuilder::class)]
 final class SvgRendererTest extends TestCase
 {
     #[Test]
@@ -906,17 +906,17 @@ final class SvgRendererTest extends TestCase
 
         [$y, $height] = $strip($segments, new ChartLayout(legend: false), 'atelier-chart__strip-segment');
         [$bareY] = $strip($segments, new ChartLayout(title: false, legend: false), 'atelier-chart__strip-segment');
-        self::assertSame(PlotLayout::STRIP_THICKNESS, $height);
+        self::assertSame(FrameBuilder::STRIP_THICKNESS, $height);
         self::assertEqualsWithDelta((64.0 + 274.0) / 2.0, $y + $height / 2.0, 0.01);
-        self::assertEqualsWithDelta($y - PlotLayout::TITLE_BAND / 2.0, $bareY, 0.01, 'half the title band goes above the strip');
+        self::assertEqualsWithDelta($y - FrameBuilder::TITLE_BAND / 2.0, $bareY, 0.01, 'half the title band goes above the strip');
 
         $values = [];
         for ($hour = 0; $hour < 24; ++$hour) {
             $values[\sprintf('%02d:00', $hour)] = $hour % 5;
         }
         [$cellY, $cellHeight] = $strip(Chart::activity()->strip()->title('Requests')->series('Requests', $values)->size(480.0, 180.0)->build(), new ChartLayout(), 'atelier-chart__activity-cell');
-        self::assertSame(PlotLayout::STRIP_THICKNESS, $cellHeight, 'the cells take the room under the title');
-        self::assertEqualsWithDelta((64.0 + 154.0 - PlotLayout::CATEGORY_ROW) / 2.0, $cellY + $cellHeight / 2.0, 0.01);
+        self::assertSame(FrameBuilder::STRIP_THICKNESS, $cellHeight, 'the cells take the room under the title');
+        self::assertEqualsWithDelta((64.0 + 154.0 - FrameBuilder::CATEGORY_ROW) / 2.0, $cellY + $cellHeight / 2.0, 0.01);
     }
 
     #[Test]
