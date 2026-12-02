@@ -1103,6 +1103,144 @@ final class SvgRendererTest extends TestCase
         self::assertSame($withoutLegend, $hiddenByLayout);
     }
 
+    #[Test]
+    public function thinsTheCategoryLabelsOfALongSeriesSoTheyNoLongerOverlap(): void
+    {
+        $values = [];
+        foreach (range(0, 23) as $month) {
+            $values[(new \DateTimeImmutable('2025-01-01'))->modify('+'.$month.' months')->format('M Y')] = $month + 1;
+        }
+        $svg = self::renderWithLayout(Chart::line()->series('Visits', $values)->size(720.0, 420.0)->build(), new ChartLayout());
+
+        preg_match_all('/<text x="([\d.]+)"[^>]*class="atelier-chart__category-label">([^<]+)</', $svg, $labels);
+        self::assertSame(['Jan 2025', 'Apr 2025', 'Jul 2025', 'Oct 2025', 'Jan 2026', 'Apr 2026', 'Jul 2026', 'Oct 2026'], $labels[2]);
+        foreach (array_keys($labels[1]) as $index) {
+            if (0 < $index) {
+                // 0.6 em a character at 11 px: a wider estimate than the one that picks the step.
+                self::assertGreaterThan(6.6 * 8, (float) $labels[1][$index] - (float) $labels[1][$index - 1]);
+            }
+        }
+        self::assertStringContainsString('Feb 2025 2', $svg, 'a hidden label stays in the data summary');
+    }
+
+    #[Test]
+    public function drawsEveryCategoryLabelThatFits(): void
+    {
+        $values = array_combine(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], range(1, 12));
+        $model = Chart::bar()->series('A', $values)->size(720.0, 420.0)->build();
+
+        self::assertSame(12, substr_count(self::renderWithLayout($model, new ChartLayout()), 'class="atelier-chart__category-label"'));
+    }
+
+    #[Test]
+    public function drawsTheCategoryLabelsTheKeysAskFor(): void
+    {
+        $values = [];
+        foreach (range(0, 11) as $month) {
+            $values[(new \DateTimeImmutable('2026-01-01'))->modify('+'.$month.' months')->format('M Y')] = $month + 1;
+        }
+        $model = Chart::bar()->series('A', $values)->size(480.0, 300.0)->build();
+        $labels = static function (ChartLayout $layout) use ($model): array {
+            preg_match_all('/class="atelier-chart__category-label">([^<]*)</', self::renderWithLayout($model, $layout), $match);
+
+            return $match[1];
+        };
+
+        self::assertCount(6, $labels(new ChartLayout()), 'auto halves twelve long labels at 480 px');
+        self::assertCount(12, $labels(new ChartLayout(keys: Keys::all())));
+        self::assertSame(['Jan 2026', 'Apr 2026', 'Jul 2026', 'Oct 2026'], $labels(new ChartLayout(keys: Keys::every(3))));
+        self::assertSame(['2026'], $labels(new ChartLayout(keys: Keys::using(static fn (string $key): ?string => str_starts_with($key, 'Jan') ? substr($key, 4) : null))));
+    }
+
+    #[Test]
+    public function writesNoTextForAnEmptyLabel(): void
+    {
+        $model = Chart::bar()->series('A', ['Q1' => 1, 'Q2' => 2, 'Q3' => 3])->build();
+        $svg = self::renderWithLayout($model, new ChartLayout(keys: Keys::using(static fn (string $key): string => 'Q2' === $key ? $key : '')));
+
+        self::assertSame(1, substr_count($svg, 'class="atelier-chart__category-label"'));
+        self::assertStringNotContainsString('></text>', $svg);
+        self::assertStringNotContainsString('"></text', $svg);
+    }
+
+    #[Test]
+    public function keepsAHiddenCategoryInTheDataAttributesOfItsMarks(): void
+    {
+        $model = Chart::bar()->series('A', ['Q1' => 1, 'Q2' => 2])->build();
+        $svg = (new SvgRenderer(options: new SvgRenderOptions(classes: true, dataAttributes: true), layout: new ChartLayout(keys: Keys::every(2))))->render($model, Theme::default());
+
+        self::assertStringNotContainsString('category-label">Q2', $svg);
+        self::assertStringContainsString('data-category="Q2"', $svg);
+        self::assertStringContainsString('Q2 2', $svg, 'and in the data summary');
+    }
+
+    #[Test]
+    public function appliesTheKeysToEveryCategoryAxis(): void
+    {
+        $values = array_combine(array_map(static fn (int $day): string => 'Day '.$day, range(1, 12)), range(1, 12));
+        $models = [
+            Chart::stackedBar()->vertical()->series('A', $values)->series('B', $values)->build(),
+            Chart::stackedBar()->horizontal()->series('A', $values)->series('B', $values)->build(),
+            Chart::divergingBar()->series('A', $values)->series('B', $values)->build(),
+            Chart::divergingBar()->horizontal()->series('A', $values)->series('B', $values)->build(),
+            Chart::area()->series('A', $values)->build(),
+        ];
+
+        foreach ($models as $model) {
+            self::assertSame(4, substr_count(self::renderWithLayout($model, new ChartLayout(keys: Keys::every(3))), 'class="atelier-chart__category-label"'), $model::class);
+        }
+    }
+
+    #[Test]
+    public function thinsTheRowsOfAHorizontalBarChartByTheirHeight(): void
+    {
+        $values = array_combine(array_map(static fn (int $day): string => 'D'.$day, range(1, 30)), range(1, 30));
+        $svg = self::renderWithLayout(Chart::stackedBar()->horizontal()->series('A', $values)->series('B', $values)->size(480.0, 300.0)->build(), new ChartLayout());
+
+        preg_match_all('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__category-label"/', $svg, $rows);
+        self::assertCount(10, $rows[1]);
+        self::assertGreaterThanOrEqual(14.0, (float) $rows[1][1] - (float) $rows[1][0]);
+    }
+
+    #[Test]
+    public function appliesTheKeysToTheActivityPeriods(): void
+    {
+        $values = [];
+        for ($day = 0; $day < 84; ++$day) {
+            $values[(new \DateTimeImmutable('2026-01-05'))->modify('+'.$day.' days')->format('M j')] = $day % 4;
+        }
+        $model = Chart::activity()->series('Work', $values)->size(720.0, 300.0)->build();
+        $periods = static function (ChartLayout $layout) use ($model): array {
+            preg_match_all('/class="atelier-chart__activity-period">([^<]*)</', self::renderWithLayout($model, $layout), $match);
+
+            return $match[1];
+        };
+
+        self::assertSame(['Jan 5', 'Jan 19', 'Feb 2', 'Feb 16', 'Mar 2', 'Mar 16'], $periods(new ChartLayout()), 'auto keeps the calendar step');
+        self::assertCount(12, $periods(new ChartLayout(keys: Keys::all())));
+        self::assertSame(['Jan 5', 'Feb 2', 'Mar 2'], $periods(new ChartLayout(keys: Keys::every(4))));
+        self::assertSame(['Feb', 'Mar'], $periods(new ChartLayout(keys: Keys::using(static fn (string $key, int $column): ?string => 0 < $column && 0 === $column % 4 ? substr($key, 0, 3) : null))));
+    }
+
+    #[Test]
+    public function ignoresTheKeysWhereTheFamilyHasNoCategoryAxis(): void
+    {
+        $models = [
+            Chart::pie()->slice('A', 1)->slice('B', 2)->build(),
+            Chart::radar()->series('A', ['a' => 1, 'b' => 2, 'c' => 3])->build(),
+            Chart::strip()->segment(1, 'A')->segment(2, 'B')->build(),
+            Chart::gauge(60.0)->series('B', 30.0)->build(),
+            Chart::scatter()->series('A', [['x' => 1, 'y' => 2], ['x' => 3, 'y' => 4]])->build(),
+            Chart::sparkline([1.0, 3.0, 2.0])->build(),
+            Chart::activity()->strip()->series('A', ['a' => 1, 'b' => 2, 'c' => 3])->build(),
+        ];
+        $hidden = new ChartLayout(keys: Keys::using(static fn (): ?string => null));
+
+        foreach ($models as $model) {
+            self::assertSame(self::renderWithLayout($model, new ChartLayout()), self::renderWithLayout($model, $hidden), $model::class);
+        }
+    }
+
     private static function renderWithLayout(ChartModel $model, ChartLayout $layout): string
     {
         return (new SvgRenderer(options: new SvgRenderOptions(classes: true), layout: $layout))->render($model, Theme::default());

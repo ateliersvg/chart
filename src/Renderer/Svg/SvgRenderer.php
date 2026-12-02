@@ -89,6 +89,15 @@ final readonly class SvgRenderer implements RendererInterface
     private const float PIE_LEGEND_ASCENT = 11.0;
     private const float PIE_LEGEND_DESCENT = 3.0;
 
+    /** The estimated width of one character of a category label, as the activity calendar measures it. */
+    private const float CATEGORY_CHARACTER_WIDTH = 5.6;
+
+    /** The least room between two category labels side by side. */
+    private const float CATEGORY_LABEL_GAP = 8.0;
+
+    /** The height a category label takes in the left column of a horizontal bar chart. */
+    private const float CATEGORY_LABEL_HEIGHT = 14.0;
+
     /** The end of a pie legend value from the left of the legend column. */
     private const float PIE_LEGEND_VALUE_X = 176.0;
 
@@ -264,19 +273,10 @@ final readonly class SvgRenderer implements RendererInterface
         }
 
         $bandWidth = $frame->plot->width / count($chart->categories);
+        $step = $this->categoryStep($chart->categories, $bandWidth);
 
         foreach ($chart->categories as $index => $category) {
-            $this->addText(
-                $builder,
-                $frame->plot->x + ($index + 0.5) * $bandWidth,
-                $frame->categoryBaseline,
-                $category,
-                $theme->mutedTextColor,
-                11.0,
-                'middle',
-                500,
-                'atelier-chart__category-label',
-            );
+            $this->addCategoryLabel($builder, $frame->plot->x + ($index + 0.5) * $bandWidth, $frame->categoryBaseline, $category, $index, $step, 'middle', $theme);
         }
     }
 
@@ -598,7 +598,7 @@ final readonly class SvgRenderer implements RendererInterface
         }
 
         // A period label spans as many columns as its text needs, so neighbours never overlap.
-        $labelWidth = 5.6 * max(array_map(static fn (ActivityCell $cell): int => mb_strlen($cell->category), $chart->cells)) + 10.0;
+        $labelWidth = self::CATEGORY_CHARACTER_WIDTH * max(array_map(static fn (ActivityCell $cell): int => mb_strlen($cell->category), $chart->cells)) + 10.0;
         $labelStep = max(1, (int) ceil($columnCount / 6), (int) ceil($labelWidth / ($cellSize + $gap)));
 
         foreach ($chart->cells as $index => $cell) {
@@ -623,8 +623,9 @@ final readonly class SvgRenderer implements RendererInterface
             );
 
             $labelX = $gridX + $column * ($cellSize + $gap);
-            if (0 === $row && 0 === $column % $labelStep && $labelX + 5.6 * mb_strlen($cell->category) <= $chart->width() - 8.0) {
-                $this->addText($builder, $labelX, $top - 11.0, $cell->category, $theme->mutedTextColor, 9.0, 'start', 500, 'atelier-chart__activity-period');
+            $label = 0 === $row ? $this->layout->keys->label($cell->category, $column, $labelStep) : null;
+            if (null !== $label && $labelX + self::CATEGORY_CHARACTER_WIDTH * mb_strlen($label) <= $chart->width() - 8.0) {
+                $this->addText($builder, $labelX, $top - 11.0, $label, $theme->mutedTextColor, 9.0, 'start', 500, 'atelier-chart__activity-period');
             }
         }
 
@@ -802,6 +803,7 @@ final readonly class SvgRenderer implements RendererInterface
         $scale = LinearScale::forValues($chart->totals(), $frame->plot->bottom(), $frame->plot->y);
         $bandWidth = $frame->plot->width / count($chart->categories);
         $barWidth = $bandWidth * 0.68;
+        $step = $this->categoryStep($chart->categories, $bandWidth);
 
         foreach ($scale->ticks() as $tick) {
             $y = $scale->map($tick);
@@ -868,17 +870,7 @@ final readonly class SvgRenderer implements RendererInterface
                 }
             }
 
-            $this->addText(
-                $builder,
-                $x + $barWidth / 2.0,
-                $frame->categoryBaseline,
-                $category,
-                $theme->mutedTextColor,
-                11.0,
-                'middle',
-                500,
-                'atelier-chart__category-label',
-            );
+            $this->addCategoryLabel($builder, $x + $barWidth / 2.0, $frame->categoryBaseline, $category, $categoryIndex, $step, 'middle', $theme);
         }
     }
 
@@ -891,6 +883,7 @@ final readonly class SvgRenderer implements RendererInterface
         $scale = LinearScale::forValues($chart->totals(), $frame->plot->x, $frame->plot->right());
         $bandHeight = $frame->plot->height / count($chart->categories);
         $barHeight = $bandHeight * 0.62;
+        $step = $this->categoryRowStep($bandHeight);
 
         foreach ($scale->ticks() as $tick) {
             $x = $scale->map($tick);
@@ -921,17 +914,7 @@ final readonly class SvgRenderer implements RendererInterface
             $y = $frame->plot->y + $categoryIndex * $bandHeight + ($bandHeight - $barHeight) / 2.0;
             $offset = 0.0;
 
-            $this->addText(
-                $builder,
-                $frame->plot->x - 12.0,
-                $y + $barHeight / 2.0 + 4.0,
-                $category,
-                $theme->mutedTextColor,
-                11.0,
-                'end',
-                500,
-                'atelier-chart__category-label',
-            );
+            $this->addCategoryLabel($builder, $frame->plot->x - 12.0, $y + $barHeight / 2.0 + 4.0, $category, $categoryIndex, $step, 'end', $theme);
 
             foreach ($chart->series as $seriesIndex => $series) {
                 $value = $series->values[$categoryIndex];
@@ -1063,6 +1046,7 @@ final readonly class SvgRenderer implements RendererInterface
 
         $bandWidth = $frame->plot->width / count($chart->categories);
         $barWidth = min(28.0, $bandWidth * 0.34);
+        $step = $this->categoryStep($chart->categories, $bandWidth);
 
         foreach ($chart->categories as $categoryIndex => $category) {
             $x = $frame->plot->x + ($categoryIndex + 0.5) * $bandWidth - $barWidth / 2.0;
@@ -1123,17 +1107,7 @@ final readonly class SvgRenderer implements RendererInterface
                 );
             }
 
-            $this->addText(
-                $builder,
-                $x + $barWidth / 2.0,
-                $frame->categoryBaseline,
-                $category,
-                $theme->mutedTextColor,
-                11.0,
-                'middle',
-                500,
-                'atelier-chart__category-label',
-            );
+            $this->addCategoryLabel($builder, $x + $barWidth / 2.0, $frame->categoryBaseline, $category, $categoryIndex, $step, 'middle', $theme);
         }
     }
 
@@ -1201,6 +1175,7 @@ final readonly class SvgRenderer implements RendererInterface
 
         $bandHeight = $frame->plot->height / count($chart->categories);
         $barHeight = min(30.0, $bandHeight * 0.48);
+        $step = $this->categoryRowStep($bandHeight);
 
         foreach ($chart->categories as $categoryIndex => $category) {
             $y = $frame->plot->y + ($categoryIndex + 0.5) * $bandHeight - $barHeight / 2.0;
@@ -1261,17 +1236,7 @@ final readonly class SvgRenderer implements RendererInterface
                 );
             }
 
-            $this->addText(
-                $builder,
-                $frame->plot->x - 12.0,
-                $y + $barHeight / 2.0 + 4.0,
-                $category,
-                $theme->mutedTextColor,
-                11.0,
-                'end',
-                500,
-                'atelier-chart__category-label',
-            );
+            $this->addCategoryLabel($builder, $frame->plot->x - 12.0, $y + $barHeight / 2.0 + 4.0, $category, $categoryIndex, $step, 'end', $theme);
         }
     }
 
@@ -1980,6 +1945,41 @@ final readonly class SvgRenderer implements RendererInterface
         $this->addData($builder, 'data-weight', $this->serializeValue($segment->weight));
         $this->addData($builder, 'data-ratio', $this->serializeValue($ratio));
         $builder->end();
+    }
+
+    /**
+     * The smallest step between drawn category labels that keeps them apart when each gets
+     * the width of the longest. The keys of the layout decide whether it applies.
+     *
+     * @param non-empty-list<string> $categories
+     */
+    private function categoryStep(array $categories, float $bandWidth): int
+    {
+        $labelWidth = self::CATEGORY_CHARACTER_WIDTH * max(array_map(mb_strlen(...), $categories)) + self::CATEGORY_LABEL_GAP;
+
+        return $this->stepFor($labelWidth, $bandWidth);
+    }
+
+    /** The smallest step between the category labels stacked in the rows of a horizontal bar chart. */
+    private function categoryRowStep(float $bandHeight): int
+    {
+        return $this->stepFor(self::CATEGORY_LABEL_HEIGHT, $bandHeight);
+    }
+
+    private function stepFor(float $labelSize, float $bandSize): int
+    {
+        return 0.0 < $bandSize ? max(1, (int) ceil($labelSize / $bandSize)) : 1;
+    }
+
+    /** A category label, when the keys of the layout draw it. */
+    private function addCategoryLabel(Builder $builder, float $x, float $y, string $category, int $index, int $step, string $anchor, Theme $theme): void
+    {
+        $label = $this->layout->keys->label($category, $index, $step);
+        if (null === $label) {
+            return;
+        }
+
+        $this->addText($builder, $x, $y, $label, $theme->mutedTextColor, 11.0, $anchor, 500, 'atelier-chart__category-label');
     }
 
     /** The visible title; hidden by the layout, it stays the accessible name of the SVG. */

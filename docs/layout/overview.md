@@ -59,25 +59,40 @@ The builders expose the decisions that belong to the chart semantics:
 - `axes()` names the numeric axes on scatter and bubble charts.
 - Explicit colors and themes set visual roles.
 
-## Parts to draw
+## Layout
 
-The renderer draws every part of a chart by default. Set `layout` in the chart options, or
-pass it by name to `Chart::render()` or `Chart::renderDocument()`, to leave some out, as an
-array or a `ChartLayout`:
+The layout arranges a chart on its canvas: the parts drawn, where the title and legend sit,
+which category labels show, and the room kept at the edges. The same model renders for a
+dashboard, a report, or a phone without being rebuilt. Set `layout` in the chart options,
+or pass it by name to `Chart::render()` or `Chart::renderDocument()`, as an array or a
+`ChartLayout`:
 
 ```php
 use Atelier\Chart\Layout\ChartLayout;
+use Atelier\Chart\Layout\Keys;
+use Atelier\Chart\Layout\LegendPosition;
+use Atelier\Layout\Geometry\Insets;
 
 echo Chart::render($model, ['layout' => ['title' => false, 'axes' => false]]);
-echo Chart::render($model, layout: new ChartLayout(legend: false));
+echo Chart::render($model, layout: ['legend' => 'bottom', 'keys' => 3, 'padding' => [8, 16]]);
+echo Chart::render($model, layout: new ChartLayout(
+    legend: LegendPosition::Bottom,
+    keys: Keys::every(3),
+    padding: new Insets(8, 16, 8, 16),
+));
 ```
 
-| Part | Hides |
-|------|-------|
-| `title` | the visible title; the SVG keeps it as its accessible name |
-| `legend` | the series, slice, segment, and gauge comparison legends |
-| `axes` | tick labels, grid lines, axis names, radar levels, and gauge bounds |
-| `key` | the intensity key of an activity chart |
+| Option | Array form | Default | Effect |
+|---|---|---|---|
+| `title` | `true`, `false`, `'top'`, `'bottom'` | `'top'` | the visible title, above or under everything else; `false` hides it and the SVG keeps it as its accessible name |
+| `legend` | `true`, `false`, `'auto'`, `'top'`, `'bottom'`, `'right'` | `'auto'` | the series, slice, segment, and gauge comparison legends, and the intensity scale of an activity calendar; see [Legends](legends.md#position) |
+| `axes` | `true`, `false` | `true` | tick labels, grid lines, axis names, radar levels, and gauge bounds |
+| `keys` | `'auto'`, `'all'`, a step, a closure | `'auto'` | the category labels drawn; see [Labels](labels.md#category-labels) |
+| `padding` | a number, or a list of 1 to 4 numbers | none | the room between the canvas edge and the chart |
+
+`true` stands for `'top'` and `'auto'`. In the object form, `title` takes a `TitlePosition`,
+`legend` a `LegendPosition`, `keys` a `Keys`, and `padding` an `Insets` of atelier/layout;
+`false` reads back as `null`.
 
 Category labels and the zero baseline stay: they identify the marks. Every chart family
 cuts its canvas into the same bands: the title, one band per legend row, the scales, and
@@ -89,15 +104,30 @@ centered in the room left.
 
 Hidden axes free the scale margins of bar, line, area, scatter, bubble, stacked, and
 diverging charts, and the room of the bounds under a gauge. Radar levels sit inside the
-radar and free no room. An activity strip draws no key and no axes, so those two parts
-leave it unchanged. An unknown part or a value that is not a boolean throws a package
-`InvalidArgumentException`.
+radar and free no room. An activity strip draws no legend and no axes, so those two parts
+leave it unchanged.
+
+A title at the bottom takes the same band under everything else, and a legend at the
+bottom takes its band above it: the plot, its category or value row, the legend, then the
+title. The top padding then sits above the legend or the plot.
+
+Without `padding`, each family keeps its edges: 12 pixels above the title, 26 on the other
+sides, and 13 under a gauge. A padding replaces them on all four sides, in the CSS order:
+one value for every side; vertical and horizontal; top, horizontal, and bottom; or top,
+right, bottom, and left. The value column, category row, and day column of the scales sit
+inside it. With a padding of 0 the plot reaches the canvas edge less those columns and
+rows, and the outer labels touch the edge.
+
+One layout serves charts of every family. An option a family has no part for is ignored:
+`keys` on a pie, `'right'` on a bar chart. An unknown option, a value of the wrong type, an
+unknown position, an empty or negative padding or one of more than 4 values, or a step
+under 1 throws a package `InvalidArgumentException` naming the option.
 
 ## Automatic behavior
 
-Plot margins, tick intervals, zero baselines, mark positions, label alignment, and
-legend placement are computed automatically from the model, its size, and the parts to
-draw. These internal layout decisions do not have public setters.
+Tick intervals, zero baselines, mark positions, and label alignment are computed from the
+model, its size, and the layout. The edges, band order, legend place, and category labels
+follow the layout options above; the rest has no public setter.
 
 Continue with [Scales](scales.md), [Legends](legends.md), [Labels](labels.md), and
 [Sizing](sizing.md) for the behavior of each part.
