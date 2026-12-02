@@ -22,6 +22,11 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 
 - `StripChartBuilder::withoutLegend()`: render with `layout: ['legend' => false]`.
 
+### Fixed
+
+- Legends of vertical stacked and diverging bar charts measured on their own plot. A
+  series name that fits is no longer rejected as too wide.
+
 ## 0.7.0 - 2026-09-11
 
 Initial release

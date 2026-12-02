@@ -45,6 +45,7 @@ final class PlotLayoutTest extends TestCase
         self::assertSame(108.0, $frame->plot->x);
         self::assertSame(582.0, $frame->plot->width);
         self::assertSame(362.0, $frame->plot->bottom());
+        self::assertSame($frame->plot->width, (new PlotLayout())->horizontalBarWidth(720.0));
     }
 
     #[Test]

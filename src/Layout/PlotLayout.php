@@ -29,6 +29,14 @@ final readonly class PlotLayout
     }
 
     /**
+     * The plot width of horizontalBar(), the width a legend can wrap in.
+     */
+    public function horizontalBarWidth(float $width): float
+    {
+        return $width - 30.0 - 108.0;
+    }
+
+    /**
      * A plot with categories along the bottom and a value scale on the left; with
      * $numericX the bottom carries a value scale too (scatter and bubble charts).
      */

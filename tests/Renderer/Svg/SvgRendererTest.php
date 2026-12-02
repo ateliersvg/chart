@@ -549,6 +549,20 @@ final class SvgRendererTest extends TestCase
     }
 
     #[Test]
+    public function measuresTheLegendOfVerticalStackedAndDivergingBarsOnTheirPlot(): void
+    {
+        $name = str_repeat('x', 50);
+        $models = [
+            Chart::stackedBar()->vertical()->size(480.0, 300.0)->series($name, ['a' => 1])->series('B', ['a' => 2])->build(),
+            Chart::divergingBar()->size(480.0, 300.0)->series($name, ['a' => 1])->series('B', ['a' => 2])->build(),
+        ];
+
+        foreach ($models as $model) {
+            self::assertStringContainsString('>'.$name.'</text>', self::renderWithLayout($model, new ChartLayout()));
+        }
+    }
+
+    #[Test]
     public function placesTheActivityKeyUnderTheGrid(): void
     {
         $values = [];

@@ -713,7 +713,7 @@ final readonly class SvgRenderer implements RendererInterface
 
     private function renderStackedBars(Builder $builder, StackedBarChart $chart, Theme $theme): void
     {
-        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, $chart->width() - 138.0) : 0;
+        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, $this->barPlotWidth($chart->width(), $chart->orientation)) : 0;
         $frame = BarOrientation::Horizontal === $chart->orientation
             ? (new PlotLayout())->horizontalBar($chart->width(), $chart->height(), $legendRows, $this->layout)
             : (new PlotLayout())->cartesian($chart->width(), $chart->height(), $legendRows, $this->layout);
@@ -911,9 +911,16 @@ final readonly class SvgRenderer implements RendererInterface
         }
     }
 
+    private function barPlotWidth(float $width, BarOrientation $orientation): float
+    {
+        return BarOrientation::Horizontal === $orientation
+            ? (new PlotLayout())->horizontalBarWidth($width)
+            : (new PlotLayout())->cartesianWidth($width, $this->layout);
+    }
+
     private function renderDivergingBars(Builder $builder, DivergingBarChart $chart, Theme $theme): void
     {
-        $legendRows = $this->layout->legend ? $this->legendRows($chart->series, $chart->width() - 138.0) : 0;
+        $legendRows = $this->layout->legend ? $this->legendRows($chart->series, $this->barPlotWidth($chart->width(), $chart->orientation)) : 0;
         $frame = BarOrientation::Horizontal === $chart->orientation
             ? (new PlotLayout())->horizontalBar($chart->width(), $chart->height(), $legendRows, $this->layout)
             : (new PlotLayout())->cartesian($chart->width(), $chart->height(), $legendRows, $this->layout);
