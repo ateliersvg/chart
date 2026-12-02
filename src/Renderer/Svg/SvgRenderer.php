@@ -70,6 +70,12 @@ final readonly class SvgRenderer implements RendererInterface
     /** The least distance from the gauge center to the baseline of its bounds. */
     private const float GAUGE_BOUND_OFFSET = 27.0;
 
+    /**
+     * How far the gauge may pass its plot, into the plot gap above and the edge below: the
+     * stroke as the stroke of a line does, the bounds as the labels under a radar do.
+     */
+    private const float GAUGE_OVERHANG = 13.0;
+
     private const float GAUGE_MINIMUM_RADIUS = 32.0;
 
     /** The thinnest strip that still shows its segments. */
@@ -1530,16 +1536,15 @@ final readonly class SvgRenderer implements RendererInterface
         $showsLegend = $this->layout->legend && 1 < $seriesCount;
         $frame = (new FrameBuilder())->radial($chart->width(), $chart->height(), $showsLegend ? 1 : 0, $this->layout);
         $plot = $frame->plot;
-        // The arc thickens with its radius. The gauge is the largest that fits the plot with its
-        // stroke and its bounds, centered in it.
+        // The arc thickens with its radius. The gauge is the largest whose arc and bounds fit the
+        // plot, centered in it.
         [$thickness, $minimumStroke] = 1 === $seriesCount ? [0.15, 14.0] : [0.11, 12.0];
         $radius = max(self::GAUGE_MINIMUM_RADIUS, $this->gaugeRadius($plot->width, $plot->height, $thickness, $minimumStroke));
         $strokeWidth = max($minimumStroke, $radius * $thickness);
         $boundOffset = max(self::GAUGE_BOUND_OFFSET, $strokeWidth / 2.0 + self::GAUGE_BOUND_GAP);
-        $below = $this->layout->axes ? max($strokeWidth / 2.0, $boundOffset) : $strokeWidth / 2.0;
-        $gaugeHeight = $radius + $strokeWidth / 2.0 + $below;
+        [$above, $below] = $this->gaugeExtent($radius, $strokeWidth);
         $centerX = $plot->x + $plot->width / 2.0;
-        $centerY = $plot->y + ($plot->height - $gaugeHeight) / 2.0 + $radius + $strokeWidth / 2.0;
+        $centerY = $plot->y + ($plot->height - $above - $below) / 2.0 + $above;
         $boundY = $centerY + $boundOffset;
         $radiusStep = $strokeWidth + 9.0;
         $columnWidth = $plot->width / $seriesCount;
@@ -1642,24 +1647,45 @@ final readonly class SvgRenderer implements RendererInterface
     }
 
     /**
-     * The largest radius whose arc, stroke, and bounds fit the given room. The stroke is
-     * max($minimumStroke, $radius * $thickness); the bounds sit under the center when the
-     * axes show.
+     * The largest radius whose gauge fits the given room: across, the whole stroke; down, the
+     * stroke and bounds, which may pass the room by GAUGE_OVERHANG on each side once centered.
+     * The stroke thickens with the radius, max($minimumStroke, $radius * $thickness), so the
+     * radius is found by halving the interval that holds it.
      */
     private function gaugeRadius(float $width, float $height, float $thickness, float $minimumStroke): float
     {
-        // Under the center: half a stroke, or the baseline of the bounds, like a category baseline.
-        $boundRoom = $this->layout->axes ? self::GAUGE_BOUND_OFFSET : 0.0;
-        $boundGap = $this->layout->axes ? self::GAUGE_BOUND_GAP : 0.0;
+        $fits = function (float $radius) use ($width, $height, $thickness, $minimumStroke): bool {
+            $strokeWidth = max($minimumStroke, $radius * $thickness);
+            [$above, $below] = $this->gaugeExtent($radius, $strokeWidth);
 
-        return min(
-            ($width - $minimumStroke) / 2.0,
-            $width / (2.0 + $thickness),
-            $height - $boundRoom - $minimumStroke / 2.0,
-            ($height - $boundRoom) / (1.0 + $thickness / 2.0),
-            $height - $boundGap - $minimumStroke,
-            ($height - $boundGap) / (1.0 + $thickness),
-        );
+            return 2.0 * $radius + $strokeWidth <= $width && $above + $below <= $height + 2.0 * self::GAUGE_OVERHANG;
+        };
+        $low = 0.0;
+        $high = $width / 2.0;
+
+        for ($step = 0; $step < 40; ++$step) {
+            $middle = ($low + $high) / 2.0;
+            if ($fits($middle)) {
+                $low = $middle;
+            } else {
+                $high = $middle;
+            }
+        }
+
+        return $low;
+    }
+
+    /**
+     * How far a gauge reaches above and below its center: the outer edge of its stroke above,
+     * and below the ends of the stroke or, when the axes show, the baseline of the bounds.
+     *
+     * @return array{float, float}
+     */
+    private function gaugeExtent(float $radius, float $strokeWidth): array
+    {
+        $bounds = max(self::GAUGE_BOUND_OFFSET, $strokeWidth / 2.0 + self::GAUGE_BOUND_GAP);
+
+        return [$radius + $strokeWidth / 2.0, $this->layout->axes ? max($strokeWidth / 2.0, $bounds) : $strokeWidth / 2.0];
     }
 
     private function renderSparkline(Builder $builder, Sparkline $chart, Theme $theme): void
