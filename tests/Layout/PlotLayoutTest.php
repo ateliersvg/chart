@@ -119,4 +119,14 @@ final class PlotLayoutTest extends TestCase
         $bare = $layout->pie(720.0, 420.0, 1, true, new ChartLayout(legend: false));
         self::assertSame(668.0, $bare->plot->width, 'a hidden legend gives its column back');
     }
+
+    #[Test]
+    public function givesTheActivityKeyRowBackWhenTheKeyIsHidden(): void
+    {
+        $layout = new PlotLayout();
+
+        self::assertSame(64.0, $layout->activityCalendar(480.0, 300.0, new ChartLayout())->plot->x, 'day labels keep their column');
+        self::assertSame(250.0, $layout->activityCalendar(480.0, 300.0, new ChartLayout())->plot->bottom());
+        self::assertSame(274.0, $layout->activityCalendar(480.0, 300.0, new ChartLayout(key: false))->plot->bottom());
+    }
 }

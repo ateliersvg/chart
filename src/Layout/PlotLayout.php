@@ -43,6 +43,13 @@ final readonly class PlotLayout
     public const float CATEGORY_ROW = 28.0;
 
     /**
+     * The row under an activity calendar that holds its intensity key, measured to its baseline.
+     *
+     * @internal
+     */
+    public const float KEY_ROW = 24.0;
+
+    /**
      * The height of one row of the pie legend under the disc.
      *
      * @internal
@@ -80,6 +87,9 @@ final readonly class PlotLayout
 
     /** The room beyond a plot edge for a mark or label centered on it: a point, the last tick label. */
     private const float OVERHANG = 4.0;
+
+    /** The column left of an activity calendar that holds its day labels. */
+    private const float DAY_COLUMN = 38.0;
 
     /** The share of a wide pie chart the legend column takes on the right. */
     private const float PIE_LEGEND_SHARE = 0.42;
@@ -194,6 +204,23 @@ final readonly class PlotLayout
         }
 
         return $this->frame($width, $height, 0, $layout, new Insets(0.0, $right, $bottom, self::EDGE), self::LEGEND_ROW);
+    }
+
+    /**
+     * The room of an activity calendar: day labels on the left, the key under the grid.
+     *
+     * @internal
+     */
+    public function activityCalendar(float $width, float $height, ChartLayout $layout): PlotFrame
+    {
+        return $this->frame(
+            $width,
+            $height,
+            0,
+            $layout,
+            new Insets(0.0, self::EDGE, self::EDGE + ($layout->key ? self::KEY_ROW : 0.0), self::EDGE + self::DAY_COLUMN),
+            self::KEY_ROW,
+        );
     }
 
     /**

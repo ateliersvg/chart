@@ -82,6 +82,9 @@ final readonly class SvgRenderer implements RendererInterface
     private const float PIE_MINIMUM_RADIUS = 24.0;
     private const float PIE_MINIMUM_RADIUS_WITH_LEGEND = 34.0;
 
+    /** The gap between the cells of an activity calendar. */
+    private const float ACTIVITY_CELL_GAP = 4.0;
+
     public function __construct(
         private ValueFormatterInterface $valueFormatter = new CompactValueFormatter(),
         private PathGeometry $geometry = new PathGeometry(),
@@ -546,26 +549,25 @@ final readonly class SvgRenderer implements RendererInterface
         }
 
         $columnCount = (int) ceil(count($chart->cells) / 7);
-        $left = 64.0;
-        $right = 24.0;
-        $top = 78.0 - PlotLayout::titleOffset($this->layout);
-        $bottom = $this->layout->key ? 44.0 : 20.0;
-        $gap = 4.0;
+        $frame = (new PlotLayout())->activityCalendar($chart->width(), $chart->height(), $this->layout);
+        $plot = $frame->plot;
+        $gap = self::ACTIVITY_CELL_GAP;
         $cellSize = min(
-            ($chart->width() - $left - $right - $gap * ($columnCount - 1)) / $columnCount,
-            ($chart->height() - $top - $bottom - $gap * 6.0) / 7.0,
+            ($plot->width - $gap * ($columnCount - 1)) / $columnCount,
+            ($plot->height - $gap * 6.0) / 7.0,
         );
         if ($cellSize < 5.0) {
             throw new InvalidArgumentException('The activity chart is too dense for its dimensions. Increase its size or reduce its cells.');
         }
+        // Square cells fill one side of the plot; the grid is centered along the other.
         $gridWidth = $columnCount * $cellSize + ($columnCount - 1) * $gap;
-        $gridX = $left + max(0.0, ($chart->width() - $left - $right - $gridWidth) / 2.0);
+        $gridX = $plot->x + ($plot->width - $gridWidth) / 2.0;
         $gridHeight = 7.0 * $cellSize + 6.0 * $gap;
-        $top += max(0.0, ($chart->height() - $top - $bottom - $gridHeight) / 2.0);
+        $top = $plot->y + ($plot->height - $gridHeight) / 2.0;
         $gridBottom = $top + $gridHeight;
         $maximum = $chart->maximum();
 
-        $this->renderTitle($builder, 28.0, 36.0, $chart->title(), $theme);
+        $this->renderTitle($builder, PlotLayout::EDGE, $frame->titleBaseline, $chart->title(), $theme);
 
         foreach (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as $row => $day) {
             $this->addText(
@@ -617,7 +619,7 @@ final readonly class SvgRenderer implements RendererInterface
         }
 
         // The key sits under the grid, against its right edge.
-        $legendY = $gridBottom + 24.0;
+        $legendY = $gridBottom + PlotLayout::KEY_ROW;
         $legendX = $gridX + $gridWidth - 94.0;
         $this->addText($builder, $legendX - 8.0, $legendY + 3.0, 'Less', $theme->mutedTextColor, 9.0, 'end', 500, 'atelier-chart__activity-legend-label');
 
