@@ -163,7 +163,7 @@ final readonly class SvgRenderer implements RendererInterface
             $itemWidth = $this->legendItemWidth($dataSeries->name);
             if ($x > $frame->plot->x && $x + $itemWidth > $frame->plot->right()) {
                 $x = $frame->plot->x;
-                $baseline += 22.0;
+                $baseline += PlotLayout::LEGEND_ROW;
             }
             $color = $dataSeries->color ?? $theme->colorAt($index);
             $this->addRect($builder, $x, $baseline - 9.0, 14.0, 4.0, $color, 2.0, 'atelier-chart__legend-mark');
@@ -1473,7 +1473,7 @@ final readonly class SvgRenderer implements RendererInterface
             $itemWidth = $this->legendItemWidth($pointSeries->name);
             if ($x > $frame->plot->x && $x + $itemWidth > $frame->plot->right()) {
                 $x = $frame->plot->x;
-                $baseline += 22.0;
+                $baseline += PlotLayout::LEGEND_ROW;
             }
             $color = $pointSeries->color ?? $theme->colorAt($seriesIndex);
             $this->addCircle($builder, $x + 5.0, $baseline - 6.0, 4.0, $color, $color, 0.0, 'atelier-chart__legend-mark');

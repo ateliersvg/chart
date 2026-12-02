@@ -4,13 +4,70 @@ declare(strict_types=1);
 
 namespace Atelier\Chart\Layout;
 
+use Atelier\Chart\Exception\InvalidArgumentException;
 use Atelier\Layout\Geometry\Insets;
 use Atelier\Layout\Geometry\Rect;
 
+/**
+ * Cuts the canvas into bands and hands each chart family the rectangle left for its marks.
+ *
+ * From the top: a padding, the title band, one band per legend row, and a gap that holds what
+ * overhangs the top of the plot (a tick label, an axis name, a period label). The sides and the
+ * bottom keep an edge padding, plus the rows and columns of the scales the layout draws. A
+ * hidden part takes its band with it.
+ */
 final readonly class PlotLayout
 {
     /** The band the visible title takes above everything else. */
     public const float TITLE_BAND = 30.0;
+
+    /**
+     * The padding between the canvas edge and the plot, on every side without a scale.
+     *
+     * @internal
+     */
+    public const float EDGE = 26.0;
+
+    /**
+     * The height of one legend row.
+     *
+     * @internal
+     */
+    public const float LEGEND_ROW = 22.0;
+
+    /**
+     * The row under a plot that holds its category labels, measured to their baseline.
+     *
+     * @internal
+     */
+    public const float CATEGORY_ROW = 28.0;
+
+    /** The padding above the title band. */
+    private const float TOP = 12.0;
+
+    /** The title baseline, from the top of the title band. */
+    private const float TITLE_BASELINE = 22.0;
+
+    /** A legend baseline, from the top of its row. */
+    private const float LEGEND_BASELINE = 19.0;
+
+    /** The gap above the plot, for what overhangs its top edge. */
+    private const float PLOT_GAP = 22.0;
+
+    /** The column left of a plot that holds its value scale. */
+    private const float VALUE_COLUMN = 36.0;
+
+    /** The column left of a horizontal bar plot that holds its category labels. */
+    private const float CATEGORY_COLUMN = 82.0;
+
+    /** The row under a horizontal bar plot that holds its value scale, measured to its baseline. */
+    private const float VALUE_ROW = 32.0;
+
+    /** The room beyond a plot edge for a mark or label centered on it: a point, the last tick label. */
+    private const float OVERHANG = 4.0;
+
+    /** The smallest plot height that still reads as a chart. */
+    private const float MINIMUM_PLOT_HEIGHT = 40.0;
 
     /**
      * How far content moves up when the title is hidden.
@@ -25,7 +82,7 @@ final readonly class PlotLayout
      */
     public function cartesianWidth(float $width, ChartLayout $layout = new ChartLayout()): float
     {
-        return $width - 26.0 - $this->cartesianLeft($layout);
+        return $width - self::EDGE - $this->cartesianLeft($layout);
     }
 
     /**
@@ -33,7 +90,7 @@ final readonly class PlotLayout
      */
     public function horizontalBarWidth(float $width): float
     {
-        return $width - 30.0 - 108.0;
+        return $width - self::EDGE - self::OVERHANG - self::EDGE - self::CATEGORY_COLUMN;
     }
 
     /**
@@ -42,24 +99,17 @@ final readonly class PlotLayout
      */
     public function cartesian(float $width, float $height, bool|int $legendRows = 0, ChartLayout $layout = new ChartLayout(), bool $numericX = false): PlotFrame
     {
-        $offset = self::titleOffset($layout);
-        $canvas = Rect::fromSize($width, $height);
-        $rows = $this->rows($legendRows, $layout);
-        $top = 64.0 - $offset + 22.0 * $rows;
-        $bottom = $layout->axes || !$numericX ? 54.0 : 30.0;
-        $plot = $canvas->inset(new Insets($top, 26.0, $bottom, $this->cartesianLeft($layout)));
-
-        if ($plot->width < 1.0 || $plot->height < 40.0) {
-            throw new \Atelier\Chart\Exception\InvalidArgumentException('The chart is too small for its legend and plot. Increase its dimensions or reduce the number of series.');
-        }
-
-        return new PlotFrame(
-            $canvas,
-            $plot,
-            34.0,
-            61.0 - $offset,
-            $plot->bottom() + 28.0,
+        $bottom = $layout->axes || !$numericX ? self::EDGE + self::CATEGORY_ROW : self::EDGE + self::OVERHANG;
+        $frame = $this->frame(
+            $width,
+            $height,
+            $this->rows($legendRows, $layout),
+            $layout,
+            new Insets(0.0, self::EDGE, $bottom, $this->cartesianLeft($layout)),
+            self::CATEGORY_ROW,
         );
+
+        return $this->assertReadable($frame);
     }
 
     /**
@@ -67,30 +117,53 @@ final readonly class PlotLayout
      */
     public function horizontalBar(float $width, float $height, bool|int $legendRows = 0, ChartLayout $layout = new ChartLayout()): PlotFrame
     {
-        $offset = self::titleOffset($layout);
-        $canvas = Rect::fromSize($width, $height);
-        $rows = $this->rows($legendRows, $layout);
-        $top = 64.0 - $offset + 22.0 * $rows;
-        $bottom = $layout->axes ? 58.0 : 30.0;
-        $plot = $canvas->inset(new Insets($top, 30.0, $bottom, 108.0));
+        $frame = $this->frame(
+            $width,
+            $height,
+            $this->rows($legendRows, $layout),
+            $layout,
+            new Insets(0.0, self::EDGE + self::OVERHANG, $layout->axes ? self::EDGE + self::VALUE_ROW : self::EDGE, self::EDGE + self::CATEGORY_COLUMN),
+            self::VALUE_ROW,
+        );
 
-        if ($plot->width < 1.0 || $plot->height < 40.0) {
-            throw new \Atelier\Chart\Exception\InvalidArgumentException('The chart is too small for its legend and plot. Increase its dimensions or reduce the number of series.');
-        }
+        return $this->assertReadable($frame);
+    }
+
+    /**
+     * Stacks the bands from the top, then insets the plot by the given margins.
+     */
+    private function frame(float $width, float $height, int $legendRows, ChartLayout $layout, Insets $margins, float $categoryRow): PlotFrame
+    {
+        $canvas = Rect::fromSize($width, $height);
+        $titleBand = $layout->title ? self::TITLE_BAND : 0.0;
+        $legendTop = self::TOP + $titleBand;
+        $top = $legendTop + $legendRows * self::LEGEND_ROW + self::PLOT_GAP;
+        $plotWidth = max(0.0, $width - $margins->left - $margins->right);
+        $plotHeight = max(0.0, $height - $top - $margins->bottom);
+        $plot = new Rect($margins->left, min($top, $height), $plotWidth, $plotHeight);
 
         return new PlotFrame(
             $canvas,
             $plot,
-            34.0,
-            61.0 - $offset,
-            $plot->bottom() + 32.0,
+            self::TOP + self::TITLE_BASELINE,
+            $legendTop + self::LEGEND_BASELINE,
+            $plot->bottom() + $categoryRow,
         );
+    }
+
+    private function assertReadable(PlotFrame $frame): PlotFrame
+    {
+        if ($frame->plot->width < 1.0 || $frame->plot->height < self::MINIMUM_PLOT_HEIGHT) {
+            throw new InvalidArgumentException('The chart is too small for its legend and plot. Increase its dimensions or reduce the number of series.');
+        }
+
+        return $frame;
     }
 
     /** The left margin holds the value scale; without axes it matches the right one. */
     private function cartesianLeft(ChartLayout $layout): float
     {
-        return $layout->axes ? 62.0 : 26.0;
+        return $layout->axes ? self::EDGE + self::VALUE_COLUMN : self::EDGE;
     }
 
     private function rows(bool|int $legendRows, ChartLayout $layout): int

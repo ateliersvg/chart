@@ -82,6 +82,6 @@ final class PlotLayoutTest extends TestCase
 
         $horizontal = $layout->horizontalBar(720.0, 420.0, 0, $bare);
         self::assertSame(108.0, $horizontal->plot->x, 'category labels keep their column');
-        self::assertSame(390.0, $horizontal->plot->bottom());
+        self::assertSame(394.0, $horizontal->plot->bottom(), 'the value row goes, the edge stays');
     }
 }
