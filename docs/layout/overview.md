@@ -92,7 +92,8 @@ echo Chart::render($model, layout: new ChartLayout(
 
 `true` stands for `'top'` and `'auto'`. In the object form, `title` takes a `TitlePosition`,
 `legend` a `LegendPosition`, `keys` a `Keys`, and `padding` an `Insets` of atelier/layout;
-`false` reads back as `null`.
+`false` reads back as `null`. The array form takes these objects too:
+`['keys' => Keys::every(3), 'padding' => Insets::all(8)]`.
 
 Category labels and the zero baseline stay: they identify the marks. Every chart family
 cuts its canvas into the same bands: the title, one band per legend row, the scales, and
@@ -115,8 +116,12 @@ Without `padding`, each family keeps its edges: 12 pixels above the title, 26 on
 sides, and 13 under a gauge. A padding replaces them on all four sides, in the CSS order:
 one value for every side; vertical and horizontal; top, horizontal, and bottom; or top,
 right, bottom, and left. The value column, category row, and day column of the scales sit
-inside it. With a padding of 0 the plot reaches the canvas edge less those columns and
-rows, and the outer labels touch the edge.
+inside it, and every row under the plot holds its labels down to their descent: the
+category or value row, the axis name of a scatter or bubble chart, the bottom radar labels,
+the gauge bounds, the rows of a pie, strip, or activity chart, and the bottom legend and
+title bands. With a padding of 0 the plot reaches the canvas edge less those columns and
+rows, and the lowest text ends on the edge. A padding too large for the chart throws an
+`InvalidArgumentException` that names it.
 
 One layout serves charts of every family. An option a family has no part for is ignored:
 `keys` on a pie, `'right'` on a bar chart. An unknown option, a value of the wrong type, an

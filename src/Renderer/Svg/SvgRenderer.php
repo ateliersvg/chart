@@ -101,6 +101,12 @@ final readonly class SvgRenderer implements RendererInterface
     /** The end of a pie legend value from the left of the legend column. */
     private const float PIE_LEGEND_VALUE_X = 176.0;
 
+    /** Without a padding, how near the right edge the percentages of pie rows end. */
+    private const float PIE_ROW_EDGE = 17.0;
+
+    /** Without a padding, how near the right edge an activity period label may end. */
+    private const float ACTIVITY_PERIOD_EDGE = 8.0;
+
     /** How far the first strip legend row above a strip sits under its top: its ascent. */
     private const float STRIP_LEGEND_ASCENT = 11.0;
 
@@ -406,13 +412,16 @@ final readonly class SvgRenderer implements RendererInterface
     {
         $frameBuilder = new FrameBuilder();
         $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, $frameBuilder->radialWidth($chart->width(), $this->layout)) : 0;
-        $frame = $frameBuilder->radial($chart->width(), $chart->height(), $legendRows, $this->layout);
+        // The bottom labels reach past the plot by their gap and baseline shift, less the part
+        // of the label ring kept inside, down to their descent.
+        $overhang = self::RADAR_LABEL_GAP + 4.0 - self::RADAR_LABEL_INSET + FrameBuilder::LABEL_DESCENT;
+        $frame = $frameBuilder->radial($chart->width(), $chart->height(), $legendRows, $this->layout, $overhang);
         // The radar and its category labels fit the plot, centered in it.
         $centerX = $frame->plot->x + $frame->plot->width / 2.0;
         $centerY = $frame->plot->y + $frame->plot->height / 2.0;
         $radius = min($frame->plot->width / 2.0 - self::RADAR_LABEL_WIDTH, $frame->plot->height / 2.0 - self::RADAR_LABEL_INSET);
         if (self::RADAR_MINIMUM_RADIUS > $radius) {
-            throw new InvalidArgumentException('The radar chart is too small for its legend and axes. Increase its size or reduce its series.');
+            throw $this->tooSmall('The radar chart is too small for its legend and axes. Increase its size or reduce its series.');
         }
         $axisCount = count($chart->categories);
         $scale = LinearScale::forValues($chart->values(), 0.0, $radius, domain: $chart->domain);
@@ -570,7 +579,7 @@ final readonly class SvgRenderer implements RendererInterface
             ($plot->height - $gap * 6.0) / 7.0,
         );
         if ($cellSize < 5.0) {
-            throw new InvalidArgumentException('The activity chart is too dense for its dimensions. Increase its size or reduce its cells.');
+            throw $this->tooSmall('The activity chart is too dense for its dimensions. Increase its size or reduce its cells.');
         }
         // Square cells fill one side of the plot; the grid is centered along the other.
         $gridWidth = $columnCount * $cellSize + ($columnCount - 1) * $gap;
@@ -624,7 +633,7 @@ final readonly class SvgRenderer implements RendererInterface
 
             $labelX = $gridX + $column * ($cellSize + $gap);
             $label = 0 === $row ? $this->layout->keys->label($cell->category, $column, $labelStep) : null;
-            if (null !== $label && $labelX + self::CATEGORY_CHARACTER_WIDTH * mb_strlen($label) <= $chart->width() - 8.0) {
+            if (null !== $label && $labelX + self::CATEGORY_CHARACTER_WIDTH * mb_strlen($label) <= $this->rightLimit($chart->width(), self::ACTIVITY_PERIOD_EDGE)) {
                 $this->addText($builder, $labelX, $top - 11.0, $label, $theme->mutedTextColor, 9.0, 'start', 500, 'atelier-chart__activity-period');
             }
         }
@@ -663,11 +672,11 @@ final readonly class SvgRenderer implements RendererInterface
         $frame = (new FrameBuilder())->radial($chart->width(), $chart->height(), 0, new ChartLayout(
             title: $titleRow ? ($this->layout->title ?? TitlePosition::Top) : false,
             padding: $this->layout->padding,
-        ));
+        ), FrameBuilder::LABEL_DESCENT);
         $left = $frame->plot->x;
         $columnWidth = $frame->plot->width / count($chart->cells);
         if ($columnWidth < 2.0) {
-            throw new InvalidArgumentException('The activity strip is too dense for its width. Increase its width or reduce its cells.');
+            throw $this->tooSmall('The activity strip is too dense for its width. Increase its width or reduce its cells.');
         }
         // The cells and their bound labels under them are centered in the plot.
         $cellHeight = max(self::ACTIVITY_STRIP_MINIMUM_THICKNESS, min(FrameBuilder::STRIP_THICKNESS, $frame->plot->height - FrameBuilder::CATEGORY_ROW));
@@ -714,7 +723,7 @@ final readonly class SvgRenderer implements RendererInterface
 
     private function renderStrip(Builder $builder, StripChart $chart, Theme $theme): void
     {
-        $frame = (new FrameBuilder())->radial($chart->width(), $chart->height(), 0, $this->layout);
+        $frame = (new FrameBuilder())->radial($chart->width(), $chart->height(), 0, $this->layout, FrameBuilder::LABEL_DESCENT);
         $left = $frame->plot->x;
         $plotWidth = $frame->plot->width;
         $showsLegend = $chart->showsLegend && null !== $this->layout->legend;
@@ -740,7 +749,7 @@ final readonly class SvgRenderer implements RendererInterface
         $legendHeight = 0 < $rows ? FrameBuilder::CATEGORY_ROW + ($rows - 1) * FrameBuilder::LEGEND_ROW : 0.0;
         $stripHeight = min(FrameBuilder::STRIP_THICKNESS, $frame->plot->height - $legendHeight);
         if (self::STRIP_MINIMUM_THICKNESS > $stripHeight) {
-            throw new InvalidArgumentException('The strip legend is too tall for the chart. Increase its size or hide the legend.');
+            throw $this->tooSmall('The strip legend is too tall for the chart. Increase its size or hide the legend.');
         }
         $blockTop = $frame->plot->y + ($frame->plot->height - $legendHeight - $stripHeight) / 2.0;
         $top = $legendAbove ? $blockTop + $legendHeight : $blockTop;
@@ -763,7 +772,7 @@ final readonly class SvgRenderer implements RendererInterface
 
         foreach (array_values($legend) as $index => [$label, $color]) {
             if (19.0 + 6.5 * mb_strlen($label) > $columnWidth) {
-                throw new InvalidArgumentException('The strip legend label is too wide for the chart. Increase its width or hide the legend.');
+                throw $this->tooSmall('The strip legend label is too wide for the chart. Increase its width or hide the legend.');
             }
             $x = $left + ($index % $columns) * $columnWidth;
             $y = $firstLegendBaseline + intdiv($index, $columns) * FrameBuilder::LEGEND_ROW;
@@ -1273,11 +1282,11 @@ final readonly class SvgRenderer implements RendererInterface
             $valueX = min(self::PIE_LEGEND_VALUE_X, $column->width);
             $legendY = $centerY - ($sliceCount - 1) * 15.0;
             if ($column->y > $legendY - self::PIE_LEGEND_ASCENT || $column->bottom() < $legendY + ($sliceCount - 1) * 30.0 + self::PIE_LEGEND_DESCENT) {
-                throw new InvalidArgumentException('The pie chart has too many slices for its height. Increase its height or reduce its slices.');
+                throw $this->tooSmall('The pie chart has too many slices for its height. Increase its height or reduce its slices.');
             }
         } else {
             if (self::PIE_MINIMUM_RADIUS_WITH_LEGEND > $radius) {
-                throw new InvalidArgumentException('The pie chart has too many slices for its dimensions. Increase its size or reduce its slices.');
+                throw $this->tooSmall('The pie chart has too many slices for its dimensions. Increase its size or reduce its slices.');
             }
             $legendX = $plot->x;
             $legendY = LegendPosition::Top === $this->layout->legend ? $frame->legendBaseline : $frame->categoryBaseline;
@@ -1287,10 +1296,16 @@ final readonly class SvgRenderer implements RendererInterface
         $angle = -M_PI / 2.0;
         $total = $chart->total();
 
+        // Two columns of rows share the room from the plot to the right limit: an item mark,
+        // its label, and its percentage ending at the limit.
+        $rowRoom = $this->rightLimit($chart->width(), self::PIE_ROW_EDGE) - $plot->x;
+        $secondColumnX = $rowRoom / 2.0 + 9.5;
+        $rowValueX = $rowRoom / 2.0 - 9.5;
+
         foreach ($showsLegend ? $chart->slices : [] as $slice) {
-            $availableLabelWidth = $beside ? $valueX - 31.0 : $chart->width() / 2.0 - 55.0;
+            $availableLabelWidth = $beside ? $valueX - 31.0 : $rowValueX - 24.0;
             if (6.5 * mb_strlen($slice->label) > $availableLabelWidth) {
-                throw new InvalidArgumentException(sprintf('Pie legend label "%s" is too wide for the chart.', $slice->label));
+                throw $this->tooSmall(sprintf('Pie legend label "%s" is too wide for the chart.', $slice->label));
             }
         }
 
@@ -1318,7 +1333,7 @@ final readonly class SvgRenderer implements RendererInterface
                 $itemX = $legendX;
                 $itemY = $legendY + $sliceIndex * 30.0;
             } else {
-                $itemX = $legendX + ($sliceIndex % 2) * ($chart->width() / 2.0 - 12.0);
+                $itemX = $legendX + ($sliceIndex % 2) * $secondColumnX;
                 $itemY = $legendY + intdiv($sliceIndex, 2) * FrameBuilder::PIE_LEGEND_ROW;
             }
 
@@ -1336,7 +1351,7 @@ final readonly class SvgRenderer implements RendererInterface
             );
             $this->addText(
                 $builder,
-                $itemX + ($beside ? $valueX : $chart->width() / 2.0 - 31.0),
+                $itemX + ($beside ? $valueX : $rowValueX),
                 $itemY,
                 $this->compactNumber($ratio * 100.0).'%',
                 $theme->mutedTextColor,
@@ -1546,7 +1561,7 @@ final readonly class SvgRenderer implements RendererInterface
         // 0.6 em per character and a 0.72 em cap height, must stay inside the arc's inner edge.
         $labelReach = hypot(0.3 * self::GAUGE_LABEL_SIZE * mb_strlen($valueLabel), $labelLift + 0.72 * self::GAUGE_LABEL_SIZE);
         if ($labelReach > $radius - ($seriesCount - 1) * $radiusStep - $strokeWidth / 2.0) {
-            throw new InvalidArgumentException('The gauge is too small for its arcs and value label. Increase its size or reduce its series.');
+            throw $this->tooSmall('The gauge is too small for its arcs and value label. Increase its size or reduce its series.');
         }
         $columnWidth = $plot->width / $seriesCount;
 
@@ -1554,7 +1569,7 @@ final readonly class SvgRenderer implements RendererInterface
             foreach ($series as $gaugeSeries) {
                 $label = $gaugeSeries->name.' '.$this->formatValue($gaugeSeries->value).$chart->unit;
                 if (18.0 + 6.5 * mb_strlen($label) > $columnWidth) {
-                    throw new InvalidArgumentException('The gauge legend is too wide for the chart. Increase its width or shorten its labels.');
+                    throw $this->tooSmall('The gauge legend is too wide for the chart. Increase its width or shorten its labels.');
                 }
             }
         }
@@ -1982,6 +1997,25 @@ final readonly class SvgRenderer implements RendererInterface
         $this->addText($builder, $x, $y, $label, $theme->mutedTextColor, 11.0, $anchor, 500, 'atelier-chart__category-label');
     }
 
+    /**
+     * Where text may end on the right: the padding of the layout, or without one, the edge a
+     * family has always kept for that text.
+     */
+    private function rightLimit(float $width, float $edge): float
+    {
+        return $width - ($this->layout->padding->right ?? $edge);
+    }
+
+    /** A sizing error; with a padding set, it names the padding as room to give back. */
+    private function tooSmall(string $message): InvalidArgumentException
+    {
+        if (null !== $this->layout->padding) {
+            $message = rtrim($message, '.').', or reduce its padding.';
+        }
+
+        return new InvalidArgumentException($message);
+    }
+
     /** The visible title; hidden by the layout, it stays the accessible name of the SVG. */
     private function renderTitle(Builder $builder, float $x, float $y, string $title, Theme $theme): void
     {
@@ -2087,7 +2121,7 @@ final readonly class SvgRenderer implements RendererInterface
         foreach ($series as $item) {
             $width = $this->legendItemWidth($item->name);
             if ($width > $availableWidth) {
-                throw new InvalidArgumentException(sprintf('Legend label "%s" is too wide for the chart.', $item->name));
+                throw $this->tooSmall(sprintf('Legend label "%s" is too wide for the chart.', $item->name));
             }
             if ($used > 0.0 && $used + $width > $availableWidth) {
                 ++$rows;

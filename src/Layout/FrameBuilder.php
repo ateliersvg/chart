@@ -95,6 +95,15 @@ final readonly class FrameBuilder
      */
     public const float AXIS_NAME_ROW = 18.0;
 
+    /**
+     * How far a label of the scales or legends reaches under its baseline. A row measured to
+     * its baseline keeps this much more room, so that a padding keeps the whole text inside.
+     */
+    public const float LABEL_DESCENT = 3.0;
+
+    /** How far the intensity scale of an activity calendar reaches under its baseline: the foot of its steps. */
+    private const float KEY_DESCENT = 5.0;
+
     /** The room beyond a plot edge for a mark or label centered on it: a point, the last tick label. */
     private const float OVERHANG = 4.0;
 
@@ -147,19 +156,26 @@ final readonly class FrameBuilder
      */
     public function cartesian(float $width, float $height, bool|int $legendRows = 0, ChartLayout $layout = new ChartLayout(), bool $numericX = false): PlotFrame
     {
+        // The bottom row holds the category labels, or the value scale and the axis name of a
+        // numeric x axis, down to their descent; without them, the overhang of the points.
+        // Without a padding, the edge gives up what the row takes past the category row.
+        [$row, $edge] = match (true) {
+            !$numericX => [self::CATEGORY_ROW + self::LABEL_DESCENT, self::EDGE - self::LABEL_DESCENT],
+            $layout->axes => [self::CATEGORY_ROW + self::AXIS_NAME_ROW + self::LABEL_DESCENT, self::EDGE - self::AXIS_NAME_ROW - self::LABEL_DESCENT],
+            default => [self::OVERHANG, self::EDGE],
+        };
         $frame = $this->frame(
             $width,
             $height,
             $layout,
-            $this->padding($layout),
-            new Insets(0.0, 0.0, $layout->axes || !$numericX ? self::CATEGORY_ROW : self::OVERHANG, $layout->axes ? self::VALUE_COLUMN : 0.0),
+            $this->padding($layout, $edge),
+            new Insets(0.0, 0.0, $row, $layout->axes ? self::VALUE_COLUMN : 0.0),
             self::CATEGORY_ROW,
             $this->rows($legendRows, $layout) * self::LEGEND_ROW,
             LegendPosition::Bottom === $layout->legend,
-            bottomGap: $layout->axes && $numericX ? self::AXIS_NAME_ROW : 0.0,
         );
 
-        return $this->assertReadable($frame);
+        return $this->assertReadable($frame, $layout);
     }
 
     /**
@@ -167,37 +183,38 @@ final readonly class FrameBuilder
      */
     public function horizontalBar(float $width, float $height, bool|int $legendRows = 0, ChartLayout $layout = new ChartLayout()): PlotFrame
     {
+        $row = $layout->axes ? self::VALUE_ROW + self::LABEL_DESCENT : 0.0;
         $frame = $this->frame(
             $width,
             $height,
             $layout,
-            $this->padding($layout),
-            new Insets(0.0, self::OVERHANG, $layout->axes ? self::VALUE_ROW : 0.0, self::CATEGORY_COLUMN),
+            $this->padding($layout, $layout->axes ? self::EDGE - self::LABEL_DESCENT : self::EDGE),
+            new Insets(0.0, self::OVERHANG, $row, self::CATEGORY_COLUMN),
             self::VALUE_ROW,
             $this->rows($legendRows, $layout) * self::LEGEND_ROW,
             LegendPosition::Bottom === $layout->legend,
         );
 
-        return $this->assertReadable($frame);
+        return $this->assertReadable($frame, $layout);
     }
 
     /**
      * The room of a chart without side scales: radar, strip and activity strip. The
-     * family fits its mark inside the plot and centers it there. What overhangs the plot
-     * keeps the plot gap from a band under it, as it does from the bands above.
+     * family fits its mark inside the plot and centers it there. $overhang is how far its
+     * labels reach under the plot: the bottom radar labels, or the descent of the labels
+     * the plot ends on. It is taken from the edge, so the edge stays where it was.
      */
-    public function radial(float $width, float $height, int $legendRows, ChartLayout $layout): PlotFrame
+    public function radial(float $width, float $height, int $legendRows, ChartLayout $layout, float $overhang = 0.0): PlotFrame
     {
         return $this->frame(
             $width,
             $height,
             $layout,
-            $this->padding($layout),
-            Insets::zero(),
+            $this->padding($layout, self::EDGE - $overhang),
+            new Insets(0.0, 0.0, $overhang, 0.0),
             self::CATEGORY_ROW,
             $this->rows($legendRows, $layout) * self::LEGEND_ROW,
             LegendPosition::Bottom === $layout->legend,
-            bottomGap: self::PLOT_GAP,
         );
     }
 
@@ -207,12 +224,15 @@ final readonly class FrameBuilder
      */
     public function gauge(float $width, float $height, int $legendRows, ChartLayout $layout): PlotFrame
     {
+        // The bounds stand inside the plot, on their baseline: their descent sits under it.
+        $descent = $layout->axes ? self::LABEL_DESCENT : 0.0;
+
         return $this->frame(
             $width,
             $height,
             $layout,
-            $this->padding($layout, self::GAUGE_EDGE),
-            Insets::zero(),
+            $this->padding($layout, self::GAUGE_EDGE - $descent),
+            new Insets(0.0, 0.0, $descent, 0.0),
             self::CATEGORY_ROW,
             $this->rows($legendRows, $layout) * self::LEGEND_ROW,
             LegendPosition::Bottom === $layout->legend,
@@ -231,16 +251,20 @@ final readonly class FrameBuilder
         $right = 0.0;
         $bottom = 0.0;
         $above = 0.0;
+        $edge = self::EDGE;
 
         if (0 < $rows && $beside) {
             $right = $width * self::PIE_LEGEND_SHARE;
         } elseif (0 < $rows && LegendPosition::Top === $layout->legend) {
             $above = $rows * self::PIE_LEGEND_ROW;
         } elseif (0 < $rows) {
-            $bottom = $rows * self::PIE_LEGEND_ROW;
+            // From the plot to the descent of the last row; the first baseline sits one legend
+            // row under the plot.
+            $bottom = ($rows - 1) * self::PIE_LEGEND_ROW + self::LEGEND_ROW + self::LABEL_DESCENT;
+            $edge = self::EDGE - (self::LEGEND_ROW + self::LABEL_DESCENT - self::PIE_LEGEND_ROW);
         }
 
-        return $this->frame($width, $height, $layout, $this->padding($layout), new Insets(0.0, $right, $bottom, 0.0), self::LEGEND_ROW, $above);
+        return $this->frame($width, $height, $layout, $this->padding($layout, $edge), new Insets(0.0, $right, $bottom, 0.0), self::LEGEND_ROW, $above);
     }
 
     /**
@@ -250,13 +274,14 @@ final readonly class FrameBuilder
     public function activityCalendar(float $width, float $height, ChartLayout $layout): PlotFrame
     {
         $above = LegendPosition::Top === $layout->legend;
+        $under = null !== $layout->legend && !$above;
 
         return $this->frame(
             $width,
             $height,
             $layout,
-            $this->padding($layout),
-            new Insets(0.0, 0.0, null !== $layout->legend && !$above ? self::KEY_ROW : 0.0, self::DAY_COLUMN),
+            $this->padding($layout, $under ? self::EDGE - self::KEY_DESCENT : self::EDGE),
+            new Insets(0.0, 0.0, $under ? self::KEY_ROW + self::KEY_DESCENT : 0.0, self::DAY_COLUMN),
             self::KEY_ROW,
             $above ? self::KEY_ROW : 0.0,
         );
@@ -264,15 +289,20 @@ final readonly class FrameBuilder
 
     /**
      * The room the legend column of a wide pie chart may take: from the left edge of the
-     * column to the right padding, and from under the top title band down to the canvas
-     * bottom less the top padding, or to a bottom title band.
+     * column to the right padding, and from under the top title band down to the bottom
+     * padding, or to a bottom title band. Without a padding, the column reaches as near the
+     * bottom as the top padding.
      */
     public function pieLegendColumn(float $width, float $height, ChartLayout $layout): Rect
     {
         $padding = $this->padding($layout);
         $x = $width * (1.0 - self::PIE_LEGEND_SHARE);
         $top = $padding->top + (TitlePosition::Top === $layout->title ? self::TITLE_BAND : 0.0);
-        $bottom = TitlePosition::Bottom === $layout->title ? $padding->bottom + self::TITLE_BAND : $padding->top;
+        $bottom = match (true) {
+            TitlePosition::Bottom === $layout->title => $padding->bottom + self::TITLE_BAND,
+            null === $layout->padding => self::TOP,
+            default => $padding->bottom,
+        };
 
         return new Rect($x, $top, max(0.0, $width - $padding->right - $x), max(0.0, $height - $bottom - $top));
     }
@@ -282,9 +312,9 @@ final readonly class FrameBuilder
      *
      * From the top: the padding, a top title band, a legend band above the plot, and the
      * gap for what overhangs the top of the plot. From the bottom: the padding, a bottom
-     * title band, a legend band under the plot, the gap for what overhangs the bottom of
-     * the plot (only when a band sits there), and the scale row. The sides keep the
-     * padding and the scale columns.
+     * title band, a legend band under the plot, and the scale row, which holds what
+     * overhangs the bottom of the plot down to its descent. The sides keep the padding
+     * and the scale columns.
      */
     private function frame(
         float $width,
@@ -296,7 +326,6 @@ final readonly class FrameBuilder
         float $legendBand = 0.0,
         bool $legendBelow = false,
         float $gap = self::PLOT_GAP,
-        float $bottomGap = 0.0,
     ): PlotFrame {
         $canvas = Rect::fromSize($width, $height);
         $titleAbove = TitlePosition::Top === $layout->title ? self::TITLE_BAND : 0.0;
@@ -304,9 +333,14 @@ final readonly class FrameBuilder
         $legendAbove = $legendBelow ? 0.0 : $legendBand;
         $legendUnder = $legendBelow ? $legendBand : 0.0;
         $bandsUnder = $titleBelow + $legendUnder;
+        // A family edge gives the room its scale row takes back to that row. A band under the
+        // plot comes between them, so without a padding it keeps the full edge in every family.
+        if (null === $layout->padding && 0.0 < $bandsUnder) {
+            $padding = new Insets($padding->top, $padding->right, self::EDGE, $padding->left);
+        }
         $left = $padding->left + $scales->left;
         $right = $padding->right + $scales->right;
-        $bottom = $padding->bottom + $bandsUnder + (0.0 < $bandsUnder ? $bottomGap : 0.0) + $scales->bottom;
+        $bottom = $padding->bottom + $bandsUnder + $scales->bottom;
         $legendTop = $padding->top + $titleAbove;
         $top = $legendTop + $legendAbove + $gap;
         $plotWidth = max(0.0, $width - $left - $right);
@@ -332,10 +366,10 @@ final readonly class FrameBuilder
         return $layout->padding ?? new Insets(self::TOP, self::EDGE, $bottom, self::EDGE);
     }
 
-    private function assertReadable(PlotFrame $frame): PlotFrame
+    private function assertReadable(PlotFrame $frame, ChartLayout $layout): PlotFrame
     {
         if (1.0 > $frame->plot->width || self::MINIMUM_PLOT_HEIGHT > $frame->plot->height) {
-            throw new InvalidArgumentException('The chart is too small for its legend and plot. Increase its dimensions or reduce the number of series.');
+            throw new InvalidArgumentException(\sprintf('The chart is too small for its legend and plot. Increase its dimensions or reduce the number of series%s.', null === $layout->padding ? '' : ', or reduce its padding'));
         }
 
         return $frame;

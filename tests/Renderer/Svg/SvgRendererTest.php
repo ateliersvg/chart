@@ -897,6 +897,84 @@ final class SvgRendererTest extends TestCase
     }
 
     #[Test]
+    public function keepsTheCategoryRowInsideAPaddingOfZero(): void
+    {
+        $model = Chart::bar()->series('A', ['Q1' => 1, 'Q2' => 3, 'Q3' => 2])->series('B', ['Q1' => 2, 'Q2' => 1, 'Q3' => 4])->size(480.0, 300.0)->build();
+        $svg = self::renderWithLayout($model, new ChartLayout(padding: Insets::zero()));
+
+        preg_match_all('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__category-label"/', $svg, $rows);
+        self::assertCount(3, $rows[1]);
+        self::assertEqualsWithDelta(300.0 - FrameBuilder::LABEL_DESCENT, (float) $rows[1][0], 0.01, 'the descent of the labels ends on the canvas edge');
+    }
+
+    #[Test]
+    public function keepsEveryRowAndBandInsideThePadding(): void
+    {
+        $models = [
+            Chart::bar()->title('Title')->series('A', ['Q1' => -3, 'Q2' => 3])->series('B', ['Q1' => 2, 'Q2' => 4])->build(),
+            Chart::stackedBar()->horizontal()->title('Title')->series('A', ['Q1' => 3, 'Q2' => 5])->series('B', ['Q1' => 2, 'Q2' => 4])->build(),
+            Chart::divergingBar()->showValues()->title('Title')->series('A', ['Q1' => 3, 'Q2' => 5])->series('B', ['Q1' => 2, 'Q2' => 4])->build(),
+            Chart::scatter()->title('Title')->axes('Effort', 'Impact')->series('A', [['x' => 1, 'y' => 2], ['x' => 3, 'y' => 6]])->series('B', [['x' => 2, 'y' => 5]])->build(),
+            Chart::radar()->title('Title')->series('A', ['a' => 3, 'b' => 5, 'c' => 4, 'd' => 2])->series('B', ['a' => 2, 'b' => 4, 'c' => 5, 'd' => 4])->build(),
+            Chart::pie()->title('Title')->size(480.0, 300.0)->slice('Alpha', 3)->slice('Beta', 5)->slice('Gamma', 2)->build(),
+            Chart::donut()->title('Title')->size(720.0, 420.0)->slice('Alpha', 3)->slice('Beta', 5)->slice('Gamma', 2)->build(),
+            Chart::strip()->title('Title')->size(480.0, 200.0)->segment(12, 'A')->segment(3, 'B')->segment(5, 'C')->build(),
+            Chart::gauge(60.0)->title('Title')->size(480.0, 280.0)->series('A', 60.0)->series('B', 30.0)->build(),
+            Chart::activity()->title('Title')->series('A', array_combine(array_map(static fn (int $day): string => 'Day '.$day, range(1, 84)), array_map(static fn (int $day): float => (float) ($day % 4), range(1, 84))))->build(),
+            Chart::activity()->strip()->title('Title')->summary('99%')->size(480.0, 180.0)->series('A', ['a' => 1, 'b' => 2, 'c' => 3])->build(),
+        ];
+        $layouts = [];
+        foreach ([TitlePosition::Top, TitlePosition::Bottom] as $title) {
+            foreach ([LegendPosition::Auto, LegendPosition::Top, LegendPosition::Bottom, LegendPosition::Right] as $legend) {
+                foreach ([Insets::zero(), new Insets(6.0, 30.0, 9.0, 30.0)] as $padding) {
+                    $layouts[] = new ChartLayout($title, $legend, true, null, $padding);
+                }
+            }
+        }
+
+        foreach ($models as $model) {
+            foreach ($layouts as $layout) {
+                \assert(null !== $layout->padding);
+                $svg = self::renderWithLayout($model, $layout);
+                $document = new \DOMDocument();
+                $document->loadXML($svg);
+                foreach ($document->getElementsByTagName('text') as $text) {
+                    $size = (float) ($text->getAttribute('font-size') ?: ($text->parentNode instanceof \DOMElement ? $text->parentNode->getAttribute('font-size') : ''));
+                    $y = (float) $text->getAttribute('y');
+                    $where = $model::class.' '.$layout->title?->value.'/'.$layout->legend?->value.' '.$text->textContent;
+                    self::assertGreaterThanOrEqual($layout->padding->top, $y - 0.72 * $size, $where);
+                    self::assertLessThanOrEqual($model->height() - $layout->padding->bottom, $y + 0.22 * $size, $where);
+                }
+            }
+        }
+    }
+
+    #[Test]
+    public function endsThePieRowsAtTheRightPadding(): void
+    {
+        $model = Chart::pie()->size(480.0, 300.0)->slice('Alpha', 3)->slice('Beta', 5)->slice('Gamma', 2)->build();
+
+        self::assertMatchesRegularExpression('/<text x="463" y="[\d.]+"[^>]*class="atelier-chart__pie-value"/', self::renderWithLayout($model, new ChartLayout()), 'without a padding, 17 px from the edge');
+        self::assertMatchesRegularExpression('/<text x="440" y="[\d.]+"[^>]*class="atelier-chart__pie-value"/', self::renderWithLayout($model, new ChartLayout(padding: new Insets(10.0, 40.0, 10.0, 40.0))));
+    }
+
+    #[Test]
+    public function namesThePaddingWhenItLeavesTooLittleRoom(): void
+    {
+        $model = Chart::bar()->series('A', ['Q1' => 1])->size(320.0, 240.0)->build();
+
+        try {
+            self::renderWithLayout($model, new ChartLayout(padding: Insets::all(100.0)));
+            self::fail('Expected a sizing error.');
+        } catch (InvalidArgumentException $exception) {
+            self::assertStringEndsWith('reduce the number of series, or reduce its padding.', $exception->getMessage());
+        }
+
+        $this->expectExceptionMessage('The radar chart is too small for its legend and axes. Increase its size or reduce its series, or reduce its padding.');
+        self::renderWithLayout(Chart::radar()->series('A', ['a' => 1, 'b' => 2, 'c' => 3])->build(), new ChartLayout(padding: Insets::all(170.0)));
+    }
+
+    #[Test]
     public function ignoresALegendPositionTheFamilyHasNoPlaceFor(): void
     {
         $models = [

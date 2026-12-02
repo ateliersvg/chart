@@ -175,8 +175,8 @@ final class FrameBuilderTest extends TestCase
         self::assertSame(36.0, $cartesian->plot->x, 'the value column stays');
         self::assertSame(720.0, $cartesian->plot->right());
         self::assertSame(74.0, $cartesian->plot->y, 'title band, one legend row and the plot gap');
-        self::assertSame(392.0, $cartesian->plot->bottom(), 'the category row stays');
-        self::assertSame(420.0, $cartesian->categoryBaseline);
+        self::assertSame(389.0, $cartesian->plot->bottom(), 'the category row stays, down to its descent');
+        self::assertSame(417.0, $cartesian->categoryBaseline);
         self::assertSame(22.0, $cartesian->titleBaseline);
         self::assertSame($cartesian->plot->width, $layout->cartesianWidth(720.0, $zero));
 
@@ -190,7 +190,8 @@ final class FrameBuilderTest extends TestCase
         self::assertSame(300.0, $radial->plot->bottom());
         self::assertSame(480.0, $layout->radialWidth(480.0, $zero));
 
-        self::assertSame(300.0, $layout->gauge(480.0, 300.0, 0, $zero)->plot->bottom(), 'the gauge edge goes too');
+        self::assertSame(297.0, $layout->gauge(480.0, 300.0, 0, $zero)->plot->bottom(), 'the gauge edge goes, the descent of its bounds stays');
+        self::assertSame(300.0, $layout->gauge(480.0, 300.0, 0, new ChartLayout(axes: false, padding: Insets::zero()))->plot->bottom());
         self::assertSame(38.0, $layout->activityCalendar(480.0, 300.0, $zero)->plot->x);
         self::assertSame(480.0, $layout->pie(480.0, 300.0, 1, false, new ChartLayout(legend: false, padding: Insets::zero()))->plot->width);
     }
@@ -204,7 +205,7 @@ final class FrameBuilderTest extends TestCase
         self::assertSame(56.0, $frame->plot->x, 'the padding and the value column');
         self::assertSame(700.0, $frame->plot->right());
         self::assertSame(32.0, $frame->plot->y, 'the padding and the plot gap');
-        self::assertSame(382.0, $frame->plot->bottom(), 'the padding and the category row');
+        self::assertSame(379.0, $frame->plot->bottom(), 'the padding and the category row');
 
         $column = $layout->pieLegendColumn(720.0, 420.0, new ChartLayout(padding: new Insets(10.0, 20.0, 10.0, 20.0)));
         self::assertSame(40.0, $column->y);
@@ -228,9 +229,9 @@ final class FrameBuilderTest extends TestCase
         $frame = $layout->cartesian(720.0, 420.0, 0, new ChartLayout(title: TitlePosition::Bottom));
 
         self::assertSame(34.0, $frame->plot->y, 'the top padding and the plot gap');
-        self::assertSame(336.0, $frame->plot->bottom());
-        self::assertSame(364.0, $frame->categoryBaseline);
-        self::assertSame(386.0, $frame->titleBaseline, 'the title band starts on the category baseline');
+        self::assertSame(333.0, $frame->plot->bottom());
+        self::assertSame(361.0, $frame->categoryBaseline);
+        self::assertSame(386.0, $frame->titleBaseline, 'the title band starts under the descent of the category row');
         self::assertSame(30.0, FrameBuilder::titleOffset(new ChartLayout(title: TitlePosition::Bottom)));
 
         $column = $layout->pieLegendColumn(720.0, 420.0, new ChartLayout(title: TitlePosition::Bottom));
@@ -244,9 +245,9 @@ final class FrameBuilderTest extends TestCase
         $frame = (new FrameBuilder())->cartesian(720.0, 420.0, 2, new ChartLayout(title: TitlePosition::Bottom, legend: LegendPosition::Bottom));
 
         self::assertSame(34.0, $frame->plot->y);
-        self::assertSame(292.0, $frame->plot->bottom());
-        self::assertSame(320.0, $frame->categoryBaseline);
-        self::assertSame(339.0, $frame->legendBaseline, 'the first legend row starts on the category baseline');
+        self::assertSame(289.0, $frame->plot->bottom());
+        self::assertSame(317.0, $frame->categoryBaseline);
+        self::assertSame(339.0, $frame->legendBaseline, 'the first legend row starts under the descent of the category row');
         self::assertSame(386.0, $frame->titleBaseline, 'the title band under both legend rows');
         self::assertGreaterThan($frame->legendBaseline + FrameBuilder::LEGEND_ROW, $frame->titleBaseline);
     }
@@ -257,8 +258,8 @@ final class FrameBuilderTest extends TestCase
         $frame = (new FrameBuilder())->horizontalBar(720.0, 420.0, 1, new ChartLayout(legend: LegendPosition::Bottom));
 
         self::assertSame(64.0, $frame->plot->y);
-        self::assertSame(340.0, $frame->plot->bottom());
-        self::assertSame(372.0, $frame->categoryBaseline);
+        self::assertSame(337.0, $frame->plot->bottom());
+        self::assertSame(369.0, $frame->categoryBaseline);
         self::assertSame(391.0, $frame->legendBaseline);
     }
 
@@ -267,19 +268,20 @@ final class FrameBuilderTest extends TestCase
     {
         $frame = (new FrameBuilder())->cartesian(720.0, 420.0, 1, new ChartLayout(legend: LegendPosition::Bottom), numericX: true);
 
-        self::assertSame(354.0, $frame->categoryBaseline);
-        self::assertSame(391.0, $frame->legendBaseline, 'the axis name row, then the legend row');
-        self::assertSame(372.0, $frame->categoryBaseline + FrameBuilder::AXIS_NAME_ROW);
+        self::assertSame(351.0, $frame->categoryBaseline);
+        self::assertSame(391.0, $frame->legendBaseline, 'the axis name row down to its descent, then the legend row');
+        self::assertSame(369.0, $frame->categoryBaseline + FrameBuilder::AXIS_NAME_ROW);
     }
 
     #[Test]
-    public function keepsThePlotGapUnderARadarAboveABottomBand(): void
+    public function keepsTheRadarLabelOverhangAboveABottomBand(): void
     {
-        $frame = (new FrameBuilder())->radial(480.0, 300.0, 1, new ChartLayout(legend: LegendPosition::Bottom));
+        $frame = (new FrameBuilder())->radial(480.0, 300.0, 1, new ChartLayout(legend: LegendPosition::Bottom), 16.0);
 
         self::assertSame(64.0, $frame->plot->y);
-        self::assertSame(230.0, $frame->plot->bottom(), 'the plot gap and the legend row under it');
+        self::assertSame(236.0, $frame->plot->bottom(), 'the label overhang and the legend row under it');
         self::assertSame(271.0, $frame->legendBaseline);
+        self::assertSame(274.0, (new FrameBuilder())->radial(480.0, 300.0, 0, new ChartLayout(), 16.0)->plot->bottom(), 'without a band, the edge gives the overhang its room');
     }
 
     #[Test]
