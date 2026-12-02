@@ -8,6 +8,9 @@ use Atelier\Chart\Chart;
 use Atelier\Chart\Exception\InvalidArgumentException;
 use Atelier\Chart\Layout\ChartLayout;
 use Atelier\Chart\Layout\FrameBuilder;
+use Atelier\Chart\Layout\Keys;
+use Atelier\Chart\Layout\LegendPosition;
+use Atelier\Chart\Layout\TitlePosition;
 use Atelier\Chart\Model\ActivityCell;
 use Atelier\Chart\Model\ActivityChart;
 use Atelier\Chart\Model\CartesianChart;
@@ -29,6 +32,7 @@ use Atelier\Chart\Renderer\Svg\SvgRenderer;
 use Atelier\Chart\Renderer\Svg\SvgRenderOptions;
 use Atelier\Chart\Scale\LinearScale;
 use Atelier\Chart\Theme\Theme;
+use Atelier\Layout\Geometry\Insets;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -52,6 +56,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(LinearScale::class)]
 #[UsesClass(ChartLayout::class)]
 #[UsesClass(FrameBuilder::class)]
+#[UsesClass(Keys::class)]
 final class SvgRendererTest extends TestCase
 {
     #[Test]
@@ -805,12 +810,148 @@ final class SvgRendererTest extends TestCase
     }
 
     #[Test]
-    public function hidesTheActivityKey(): void
+    public function hidesTheActivityKeyWithTheLegend(): void
     {
         $model = Chart::activity()->series('C', ['a' => 1, 'b' => 2, 'c' => 0])->build();
 
         self::assertStringContainsString('activity-legend-step', self::renderWithLayout($model, new ChartLayout()));
-        self::assertStringNotContainsString('activity-legend', self::renderWithLayout($model, new ChartLayout(key: false)));
+        self::assertStringNotContainsString('activity-legend', self::renderWithLayout($model, new ChartLayout(legend: false)));
+    }
+
+    #[Test]
+    public function placesTheActivityKeyAboveTheGrid(): void
+    {
+        $values = [];
+        for ($day = 1; $day <= 21; ++$day) {
+            $values['D'.$day] = $day % 3;
+        }
+
+        $svg = self::renderWithLayout(Chart::activity()->series('Work', $values)->size(720.0, 600.0)->build(), new ChartLayout(legend: LegendPosition::Top));
+
+        preg_match_all('/<rect x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__activity-cell"/', $svg, $cells);
+        $gridTop = min(array_map(floatval(...), $cells[1]));
+        self::assertSame(1, preg_match('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__activity-period"/', $svg, $period));
+        self::assertSame(1, preg_match('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__activity-legend-label">More/', $svg, $more));
+        preg_match_all('/<rect x="[\d.]+" y="([\d.]+)" width="13" height="13"[^>]*class="atelier-chart__activity-legend-step"/', $svg, $steps);
+
+        self::assertEqualsWithDelta($gridTop - 11.0, (float) $period[1], 0.01);
+        self::assertLessThan((float) $period[1] - 9.0, max(array_map(floatval(...), $steps[1])) + 13.0, 'the steps end above the period labels');
+        self::assertLessThan($gridTop, (float) $more[1]);
+        self::assertSame(1, preg_match('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__title"/', $svg, $title));
+        self::assertLessThan(min(array_map(floatval(...), $steps[1])), (float) $title[1], 'the title stays above the key');
+    }
+
+    #[Test]
+    public function putsABottomLegendBetweenTheCategoryRowAndABottomTitle(): void
+    {
+        $model = Chart::bar()->title('Revenue')->series('A', ['Q1' => 10, 'Q2' => 20])->series('B', ['Q1' => 15, 'Q2' => 5])->build();
+        $svg = self::renderWithLayout($model, new ChartLayout(title: TitlePosition::Bottom, legend: LegendPosition::Bottom));
+        $baseline = static function (string $class) use ($svg): float {
+            self::assertSame(1, preg_match('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__'.$class.'"/', $svg, $match), $class);
+
+            return (float) $match[1];
+        };
+        self::assertSame(1, preg_match('/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)"[^>]*class="atelier-chart__bar"/', $svg, $bar));
+
+        self::assertLessThan($baseline('category-label'), (float) $bar[1] + (float) $bar[2], 'the plot ends above the category row');
+        self::assertGreaterThanOrEqual($baseline('category-label') + 11.0, $baseline('legend-label') - 8.0, 'the legend clears the category labels');
+        self::assertGreaterThanOrEqual($baseline('legend-label') + 11.0, $baseline('title') - 13.0, 'the title clears the legend');
+        self::assertLessThanOrEqual($model->height(), $baseline('title') + 5.0);
+    }
+
+    #[Test]
+    public function keepsTheAxisNameOfAScatterAboveABottomTitle(): void
+    {
+        $model = Chart::scatter()->title('Spread')->axes('Effort', 'Impact')->series('A', [['x' => 1, 'y' => 2], ['x' => 4, 'y' => 6]])->build();
+        $svg = self::renderWithLayout($model, new ChartLayout(title: TitlePosition::Bottom));
+
+        self::assertSame(1, preg_match('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__axis-label">Effort/', $svg, $axisName));
+        self::assertSame(1, preg_match('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__title"/', $svg, $title));
+        self::assertGreaterThan((float) $axisName[1] + 13.0, (float) $title[1]);
+    }
+
+    #[Test]
+    public function rendersEveryFamilyWithAPaddingOfZero(): void
+    {
+        $zero = new ChartLayout(padding: Insets::zero());
+        $models = [
+            Chart::bar()->series('A', ['Q1' => 1, 'Q2' => 2])->series('B', ['Q1' => 2, 'Q2' => 1])->build(),
+            Chart::stackedBar()->horizontal()->series('A', ['Q1' => 1, 'Q2' => 2])->series('B', ['Q1' => 2, 'Q2' => 1])->build(),
+            Chart::divergingBar()->series('A', ['Q1' => 1])->series('B', ['Q1' => 2])->build(),
+            Chart::scatter()->series('A', [['x' => 1, 'y' => 2]])->build(),
+            Chart::radar()->series('A', ['a' => 1, 'b' => 2, 'c' => 3])->build(),
+            Chart::pie()->slice('A', 1)->slice('B', 2)->build(),
+            Chart::strip()->segment(1, 'A')->segment(2, 'B')->build(),
+            Chart::gauge(60.0)->build(),
+            Chart::activity()->series('A', ['a' => 1, 'b' => 2])->build(),
+            Chart::activity()->strip()->series('A', ['a' => 1, 'b' => 2])->build(),
+        ];
+
+        foreach ($models as $model) {
+            self::assertStringContainsString('</svg>', self::renderWithLayout($model, $zero), $model::class);
+        }
+
+        $bar = self::renderWithLayout($models[0], new ChartLayout(title: false, legend: false, axes: false, padding: Insets::zero()));
+        self::assertStringContainsString('<line x1="0" y1="', $bar, 'the baseline starts at the canvas edge');
+        self::assertMatchesRegularExpression('/<line x1="0" y1="[\d.]+" x2="720" /', $bar, 'and ends at the other one');
+    }
+
+    #[Test]
+    public function ignoresALegendPositionTheFamilyHasNoPlaceFor(): void
+    {
+        $models = [
+            Chart::bar()->series('A', ['Q1' => 1, 'Q2' => 2])->series('B', ['Q1' => 2, 'Q2' => 1])->build(),
+            Chart::radar()->series('A', ['a' => 1, 'b' => 2, 'c' => 3])->series('B', ['a' => 2, 'b' => 1, 'c' => 3])->build(),
+            Chart::strip()->segment(1, 'A')->segment(2, 'B')->build(),
+            Chart::gauge(60.0)->series('B', 30.0)->build(),
+            Chart::activity()->series('A', ['a' => 1, 'b' => 2])->build(),
+        ];
+
+        foreach ($models as $model) {
+            self::assertSame(self::renderWithLayout($model, new ChartLayout()), self::renderWithLayout($model, new ChartLayout(legend: LegendPosition::Right)), $model::class);
+        }
+    }
+
+    #[Test]
+    public function placesThePieLegendWhereTheLayoutAsks(): void
+    {
+        $labels = static function (string $svg): array {
+            preg_match_all('/<text x="([\d.]+)" y="([\d.]+)"[^>]*class="atelier-chart__pie-label"/', $svg, $match);
+
+            return [array_map(floatval(...), $match[1]), array_map(floatval(...), $match[2])];
+        };
+        $center = static function (string $svg): array {
+            self::assertSame(1, preg_match('/d="M ([\d.]+) ([\d.]+) L/', $svg, $match));
+
+            return [(float) $match[1], (float) $match[2]];
+        };
+        $narrow = Chart::pie()->size(360.0, 320.0)->slice('Alpha', 1)->slice('Beta', 2)->slice('Gamma', 3)->build();
+        $wide = Chart::pie()->size(720.0, 420.0)->slice('Alpha', 1)->slice('Beta', 2)->slice('Gamma', 3)->build();
+
+        $right = self::renderWithLayout($narrow, new ChartLayout(legend: LegendPosition::Right));
+        [$xs] = $labels($right);
+        self::assertGreaterThan($center($right)[0], min($xs), 'a column right of the disc');
+        self::assertMatchesRegularExpression('/<text x="33[0-4](\.\d+)?" y="[\d.]+"[^>]*class="atelier-chart__pie-value"/', $right, 'the values end at the right padding');
+
+        $under = self::renderWithLayout($wide, new ChartLayout(legend: LegendPosition::Bottom));
+        self::assertGreaterThan($center($under)[1], min($labels($under)[1]), 'rows under the disc');
+
+        $above = self::renderWithLayout($wide, new ChartLayout(legend: LegendPosition::Top));
+        self::assertLessThan($center($above)[1], max($labels($above)[1]), 'rows above the disc');
+        self::assertSame(self::renderWithLayout($wide, new ChartLayout()), self::renderWithLayout($wide, new ChartLayout(legend: LegendPosition::Right)));
+    }
+
+    #[Test]
+    public function placesTheStripLegendAboveTheStrip(): void
+    {
+        $model = Chart::strip()->title('Uptime')->segment(1, 'Up')->segment(2, 'Down')->build();
+        $svg = self::renderWithLayout($model, new ChartLayout(legend: LegendPosition::Top));
+
+        self::assertSame(1, preg_match('/<rect x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__strip-segment"/', $svg, $segment));
+        self::assertSame(1, preg_match('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__strip-legend-label"/', $svg, $label));
+        self::assertSame(1, preg_match('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__title"/', $svg, $title));
+        self::assertLessThan((float) $segment[1] - 10.0, (float) $label[1]);
+        self::assertGreaterThan((float) $title[1] + 10.0, (float) $label[1] - 8.0);
     }
 
     #[Test]

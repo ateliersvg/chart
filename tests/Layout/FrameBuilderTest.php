@@ -6,6 +6,11 @@ namespace Atelier\Chart\Tests\Layout;
 
 use Atelier\Chart\Layout\ChartLayout;
 use Atelier\Chart\Layout\FrameBuilder;
+use Atelier\Chart\Layout\Keys;
+use Atelier\Chart\Layout\LegendPosition;
+use Atelier\Chart\Layout\PlotFrame;
+use Atelier\Chart\Layout\TitlePosition;
+use Atelier\Layout\Geometry\Insets;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -13,6 +18,8 @@ use PHPUnit\Framework\TestCase;
 
 #[CoversClass(FrameBuilder::class)]
 #[UsesClass(ChartLayout::class)]
+#[UsesClass(Keys::class)]
+#[UsesClass(PlotFrame::class)]
 final class FrameBuilderTest extends TestCase
 {
     #[Test]
@@ -125,13 +132,23 @@ final class FrameBuilderTest extends TestCase
     }
 
     #[Test]
-    public function givesTheActivityKeyRowBackWhenTheKeyIsHidden(): void
+    public function givesTheActivityKeyRowBackWhenTheLegendIsHidden(): void
     {
         $layout = new FrameBuilder();
 
         self::assertSame(64.0, $layout->activityCalendar(480.0, 300.0, new ChartLayout())->plot->x, 'day labels keep their column');
         self::assertSame(250.0, $layout->activityCalendar(480.0, 300.0, new ChartLayout())->plot->bottom());
-        self::assertSame(274.0, $layout->activityCalendar(480.0, 300.0, new ChartLayout(key: false))->plot->bottom());
+        self::assertSame(274.0, $layout->activityCalendar(480.0, 300.0, new ChartLayout(legend: false))->plot->bottom());
+    }
+
+    #[Test]
+    public function movesTheActivityKeyRowAboveTheGrid(): void
+    {
+        $frame = (new FrameBuilder())->activityCalendar(480.0, 300.0, new ChartLayout(legend: LegendPosition::Top));
+
+        self::assertSame(274.0, $frame->plot->bottom(), 'no key row under the grid');
+        self::assertSame(88.0, $frame->plot->y, 'title, the key row and the plot gap');
+        self::assertSame(61.0, $frame->legendBaseline);
     }
 
     #[Test]
@@ -146,5 +163,150 @@ final class FrameBuilderTest extends TestCase
         self::assertSame($radial->plot->x, $gauge->plot->x);
         self::assertSame($radial->plot->width, $gauge->plot->width);
         self::assertSame(21.0, $layout->gauge(360.0, 220.0, 1, new ChartLayout(title: false, legend: false))->plot->y, 'hidden parts take their bands');
+    }
+
+    #[Test]
+    public function reachesTheCanvasEdgeWithAPaddingOfZero(): void
+    {
+        $layout = new FrameBuilder();
+        $zero = new ChartLayout(padding: Insets::zero());
+
+        $cartesian = $layout->cartesian(720.0, 420.0, 1, $zero);
+        self::assertSame(36.0, $cartesian->plot->x, 'the value column stays');
+        self::assertSame(720.0, $cartesian->plot->right());
+        self::assertSame(74.0, $cartesian->plot->y, 'title band, one legend row and the plot gap');
+        self::assertSame(392.0, $cartesian->plot->bottom(), 'the category row stays');
+        self::assertSame(420.0, $cartesian->categoryBaseline);
+        self::assertSame(22.0, $cartesian->titleBaseline);
+        self::assertSame($cartesian->plot->width, $layout->cartesianWidth(720.0, $zero));
+
+        $horizontal = $layout->horizontalBar(720.0, 420.0, 0, $zero);
+        self::assertSame(82.0, $horizontal->plot->x);
+        self::assertSame(716.0, $horizontal->plot->right(), 'the last tick label keeps its overhang');
+        self::assertSame($horizontal->plot->width, $layout->horizontalBarWidth(720.0, $zero));
+
+        $radial = $layout->radial(480.0, 300.0, 0, $zero);
+        self::assertSame(0.0, $radial->plot->x);
+        self::assertSame(300.0, $radial->plot->bottom());
+        self::assertSame(480.0, $layout->radialWidth(480.0, $zero));
+
+        self::assertSame(300.0, $layout->gauge(480.0, 300.0, 0, $zero)->plot->bottom(), 'the gauge edge goes too');
+        self::assertSame(38.0, $layout->activityCalendar(480.0, 300.0, $zero)->plot->x);
+        self::assertSame(480.0, $layout->pie(480.0, 300.0, 1, false, new ChartLayout(legend: false, padding: Insets::zero()))->plot->width);
+    }
+
+    #[Test]
+    public function replacesEveryEdgeWithThePadding(): void
+    {
+        $layout = new FrameBuilder();
+        $frame = $layout->cartesian(720.0, 420.0, 0, new ChartLayout(title: false, padding: new Insets(10.0, 20.0, 10.0, 20.0)));
+
+        self::assertSame(56.0, $frame->plot->x, 'the padding and the value column');
+        self::assertSame(700.0, $frame->plot->right());
+        self::assertSame(32.0, $frame->plot->y, 'the padding and the plot gap');
+        self::assertSame(382.0, $frame->plot->bottom(), 'the padding and the category row');
+
+        $column = $layout->pieLegendColumn(720.0, 420.0, new ChartLayout(padding: new Insets(10.0, 20.0, 10.0, 20.0)));
+        self::assertSame(40.0, $column->y);
+        self::assertSame(700.0, $column->right());
+        self::assertSame(410.0, $column->bottom());
+    }
+
+    #[Test]
+    public function keepsAPlotAtTheCanvasEdgeWhenThePaddingTakesAllTheRoom(): void
+    {
+        $frame = (new FrameBuilder())->radial(100.0, 100.0, 0, new ChartLayout(padding: Insets::all(200.0)));
+
+        self::assertSame(0.0, $frame->plot->width);
+        self::assertSame(0.0, $frame->plot->height);
+    }
+
+    #[Test]
+    public function movesTheTitleBandUnderEverythingElse(): void
+    {
+        $layout = new FrameBuilder();
+        $frame = $layout->cartesian(720.0, 420.0, 0, new ChartLayout(title: TitlePosition::Bottom));
+
+        self::assertSame(34.0, $frame->plot->y, 'the top padding and the plot gap');
+        self::assertSame(336.0, $frame->plot->bottom());
+        self::assertSame(364.0, $frame->categoryBaseline);
+        self::assertSame(386.0, $frame->titleBaseline, 'the title band starts on the category baseline');
+        self::assertSame(30.0, FrameBuilder::titleOffset(new ChartLayout(title: TitlePosition::Bottom)));
+
+        $column = $layout->pieLegendColumn(720.0, 420.0, new ChartLayout(title: TitlePosition::Bottom));
+        self::assertSame(12.0, $column->y);
+        self::assertSame(364.0, $column->bottom(), 'the column stops at the title band');
+    }
+
+    #[Test]
+    public function putsABottomLegendBandAboveABottomTitleBand(): void
+    {
+        $frame = (new FrameBuilder())->cartesian(720.0, 420.0, 2, new ChartLayout(title: TitlePosition::Bottom, legend: LegendPosition::Bottom));
+
+        self::assertSame(34.0, $frame->plot->y);
+        self::assertSame(292.0, $frame->plot->bottom());
+        self::assertSame(320.0, $frame->categoryBaseline);
+        self::assertSame(339.0, $frame->legendBaseline, 'the first legend row starts on the category baseline');
+        self::assertSame(386.0, $frame->titleBaseline, 'the title band under both legend rows');
+        self::assertGreaterThan($frame->legendBaseline + FrameBuilder::LEGEND_ROW, $frame->titleBaseline);
+    }
+
+    #[Test]
+    public function putsABottomLegendUnderTheValueScaleOfAHorizontalBar(): void
+    {
+        $frame = (new FrameBuilder())->horizontalBar(720.0, 420.0, 1, new ChartLayout(legend: LegendPosition::Bottom));
+
+        self::assertSame(64.0, $frame->plot->y);
+        self::assertSame(340.0, $frame->plot->bottom());
+        self::assertSame(372.0, $frame->categoryBaseline);
+        self::assertSame(391.0, $frame->legendBaseline);
+    }
+
+    #[Test]
+    public function keepsTheRoomOfAnAxisNameAboveABottomLegend(): void
+    {
+        $frame = (new FrameBuilder())->cartesian(720.0, 420.0, 1, new ChartLayout(legend: LegendPosition::Bottom), numericX: true);
+
+        self::assertSame(354.0, $frame->categoryBaseline);
+        self::assertSame(391.0, $frame->legendBaseline, 'the axis name row, then the legend row');
+        self::assertSame(372.0, $frame->categoryBaseline + FrameBuilder::AXIS_NAME_ROW);
+    }
+
+    #[Test]
+    public function keepsThePlotGapUnderARadarAboveABottomBand(): void
+    {
+        $frame = (new FrameBuilder())->radial(480.0, 300.0, 1, new ChartLayout(legend: LegendPosition::Bottom));
+
+        self::assertSame(64.0, $frame->plot->y);
+        self::assertSame(230.0, $frame->plot->bottom(), 'the plot gap and the legend row under it');
+        self::assertSame(271.0, $frame->legendBaseline);
+    }
+
+    #[Test]
+    public function ignoresTheRightLegendOutsideThePie(): void
+    {
+        $layout = new FrameBuilder();
+        $right = new ChartLayout(legend: LegendPosition::Right);
+
+        self::assertEquals($layout->cartesian(720.0, 420.0, 1), $layout->cartesian(720.0, 420.0, 1, $right));
+        self::assertEquals($layout->radial(480.0, 300.0, 1, new ChartLayout()), $layout->radial(480.0, 300.0, 1, $right));
+        self::assertEquals($layout->activityCalendar(480.0, 300.0, new ChartLayout()), $layout->activityCalendar(480.0, 300.0, $right));
+    }
+
+    #[Test]
+    public function placesThePieLegendWhereTheLayoutAsks(): void
+    {
+        $layout = new FrameBuilder();
+
+        $above = $layout->pie(480.0, 300.0, 2, false, new ChartLayout(legend: LegendPosition::Top));
+        self::assertSame(112.0, $above->plot->y, 'title, two rows and the plot gap');
+        self::assertSame(274.0, $above->plot->bottom());
+        self::assertSame(61.0, $above->legendBaseline);
+
+        $under = $layout->pie(720.0, 420.0, 3, false, new ChartLayout(legend: LegendPosition::Bottom));
+        self::assertSame(322.0, $under->plot->bottom(), 'three rows under the disc on a wide canvas');
+
+        $beside = $layout->pie(360.0, 300.0, 1, true, new ChartLayout(legend: LegendPosition::Right));
+        self::assertEqualsWithDelta(360.0 * 0.58 - 26.0, $beside->plot->right(), 1e-9);
     }
 }
