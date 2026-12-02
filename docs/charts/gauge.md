@@ -122,6 +122,8 @@ echo Chart::render($model);
 
 The renderer displays the current value, range bounds, and comparison labels. A value at the range minimum leaves its value arc empty while retaining the track.
 
+The current value sits inside the innermost arc. A gauge too small to keep it there throws a package `InvalidArgumentException`: at 240 by 160, the smallest size, a gauge draws one arc and a short value; two or three arcs, or a longer value, need a larger size.
+
 ## When to use
 
 Use a gauge for one bounded status value, optionally compared with one or two related measurements. Prefer a bar or line chart when exact comparison across many values matters.

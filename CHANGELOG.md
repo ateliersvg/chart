@@ -27,6 +27,13 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
   their plot and are centered in it. The former width caps of the wide pie disc (20.5% of
   the width) and of the gauge (32%) are gone.
 - Gauge bounds hidden with the axes give their row back to the arc.
+- A gauge may pass its plot by 13 px on each side, its stroke into the plot gap and its
+  bounds into the edge. A gauge too small to keep its value label inside its innermost arc
+  throws `InvalidArgumentException` instead of drawing an arc over the label or with a
+  negative radius.
+- The legend column of a wide pie chart is measured against the canvas bands, and a narrow
+  disc with its legend under it may shrink to a 30 px radius: every pie that 0.7.0 drew
+  still renders.
 
 ### Deprecated
 
