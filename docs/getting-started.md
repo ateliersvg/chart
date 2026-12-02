@@ -104,6 +104,40 @@ composition.
 $document = Chart::renderDocument($model);
 ```
 
+## Pass every option at once
+
+`ChartOptions` holds every rendering setting: the theme, the parts to draw, the attributes
+written on the SVG elements, and the value formatter. Pass it second, as an object or as an
+array with the same keys:
+
+```php
+use Atelier\Chart\ChartOptions;
+use Atelier\Chart\Layout\ChartLayout;
+use Atelier\Chart\Theme\Theme;
+
+$svg = Chart::render($model, new ChartOptions(
+    theme: Theme::dark(),
+    layout: new ChartLayout(legend: false),
+));
+
+$svg = Chart::render($model, [
+    'theme' => Theme::dark(),
+    'layout' => ['legend' => false],
+    'attributes' => ['classes' => true],
+]);
+```
+
+| Key | Type | Default |
+|---|---|---|
+| `theme` | `Theme` | `Theme::default()` |
+| `layout` | `ChartLayout` or array | every part drawn |
+| `attributes` | `SvgRenderOptions` or array | no classes, no `data-*` |
+| `formatter` | `ValueFormatterInterface` | `CompactValueFormatter` |
+
+A lone `Theme` second is a shortcut for `['theme' => ...]`. The named arguments `theme`,
+`formatter`, `options` and `layout` keep working, and each replaces the matching value. An
+unknown key throws an `InvalidArgumentException`.
+
 ## Include CSS and data hooks
 
 The default SVG uses presentation attributes and inherited text styles. It has no
@@ -126,8 +160,10 @@ $svg = Chart::render($model, options: new SvgRenderOptions(
 | `classes` | `false` | Adds `atelier-chart` and element classes such as `atelier-chart__tick-label` |
 | `dataAttributes` | `false` | Adds `data-renderer` and chart-specific values such as `data-series`, `data-category`, and `data-value` |
 
-The options are independent. Pass the same `options` argument to `renderDocument()`,
-or to the `SvgRenderer` constructor when using the renderer directly.
+The options are independent. They are the `attributes` of `ChartOptions`, so
+`Chart::render($model, ['attributes' => ['classes' => true]])` does the same. Pass the same
+argument to `renderDocument()`, or to the `SvgRenderer` constructor when using the renderer
+directly.
 
 Existing CSS or JavaScript that targets these hooks must enable the relevant option.
 Text styles may be inherited from the root or a group; use computed styles when

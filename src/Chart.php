@@ -13,7 +13,7 @@ use Atelier\Chart\Builder\PointChartBuilder;
 use Atelier\Chart\Builder\SparklineBuilder;
 use Atelier\Chart\Builder\StackedBarChartBuilder;
 use Atelier\Chart\Builder\StripChartBuilder;
-use Atelier\Chart\Formatter\CompactValueFormatter;
+use Atelier\Chart\Exception\InvalidArgumentException;
 use Atelier\Chart\Formatter\ValueFormatterInterface;
 use Atelier\Chart\Layout\ChartLayout;
 use Atelier\Chart\Model\ChartKind;
@@ -24,6 +24,14 @@ use Atelier\Chart\Renderer\Svg\SvgRenderOptions;
 use Atelier\Chart\Theme\Theme;
 use Atelier\Svg\Document;
 
+/**
+ * @phpstan-type ChartOptionsArray array{
+ *     theme?: Theme,
+ *     layout?: ChartLayout|array{title?: bool, legend?: bool, axes?: bool, key?: bool},
+ *     attributes?: SvgRenderOptions|array{classes?: bool, dataAttributes?: bool},
+ *     formatter?: ValueFormatterInterface,
+ * }
+ */
 final class Chart
 {
     private function __construct()
@@ -104,40 +112,76 @@ final class Chart
     }
 
     /**
-     * @param ChartLayout|array{title?: bool, legend?: bool, axes?: bool, key?: bool}|null $layout the parts to draw
+     * Renders a chart as SVG markup.
+     *
+     * Every setting fits in one ChartOptions, passed second, or as an array with its keys.
+     * The former signature keeps working: a lone Theme second, a formatter third, the
+     * SvgRenderOptions fourth, by position or by name. Each of them replaces the matching
+     * value of the ChartOptions.
+     *
+     * @param ChartOptions|Theme|ChartOptionsArray|null                                    $theme   every option, or the theme alone
+     * @param ChartOptions|SvgRenderOptions|ChartOptionsArray|null                         $options every option, or the SVG attributes alone
+     * @param ChartLayout|array{title?: bool, legend?: bool, axes?: bool, key?: bool}|null $layout
      */
     public static function render(
         ChartModel $model,
-        ?Theme $theme = null,
+        ChartOptions|Theme|array|null $theme = null,
         ?ValueFormatterInterface $formatter = null,
-        ?SvgRenderOptions $options = null,
+        ChartOptions|SvgRenderOptions|array|null $options = null,
         ChartLayout|array|null $layout = null,
     ): string {
-        return self::renderer($formatter, $options, $layout)->render($model, $theme ?? Theme::default());
+        $resolved = self::options($theme, $formatter, $options, $layout);
+
+        return self::renderer($resolved)->render($model, $resolved->theme);
     }
 
     /**
-     * @param ChartLayout|array{title?: bool, legend?: bool, axes?: bool, key?: bool}|null $layout the parts to draw
+     * Renders a chart as an atelier/svg Document, with the arguments of render().
+     *
+     * @param ChartOptions|Theme|ChartOptionsArray|null                                    $theme
+     * @param ChartOptions|SvgRenderOptions|ChartOptionsArray|null                         $options
+     * @param ChartLayout|array{title?: bool, legend?: bool, axes?: bool, key?: bool}|null $layout
      */
     public static function renderDocument(
         ChartModel $model,
-        ?Theme $theme = null,
+        ChartOptions|Theme|array|null $theme = null,
         ?ValueFormatterInterface $formatter = null,
-        ?SvgRenderOptions $options = null,
+        ChartOptions|SvgRenderOptions|array|null $options = null,
         ChartLayout|array|null $layout = null,
     ): Document {
-        return self::renderer($formatter, $options, $layout)->renderToDocument($model, $theme ?? Theme::default());
+        $resolved = self::options($theme, $formatter, $options, $layout);
+
+        return self::renderer($resolved)->renderToDocument($model, $resolved->theme);
     }
 
     /**
+     * @param ChartOptions|Theme|ChartOptionsArray|null                                    $theme
+     * @param ChartOptions|SvgRenderOptions|ChartOptionsArray|null                         $options
      * @param ChartLayout|array{title?: bool, legend?: bool, axes?: bool, key?: bool}|null $layout
      */
-    private static function renderer(?ValueFormatterInterface $formatter, ?SvgRenderOptions $options, ChartLayout|array|null $layout): SvgRenderer
-    {
-        return new SvgRenderer(
-            $formatter ?? new CompactValueFormatter(),
-            options: $options ?? new SvgRenderOptions(),
-            layout: \is_array($layout) ? ChartLayout::fromArray($layout) : ($layout ?? new ChartLayout()),
+    private static function options(
+        ChartOptions|Theme|array|null $theme,
+        ?ValueFormatterInterface $formatter,
+        ChartOptions|SvgRenderOptions|array|null $options,
+        ChartLayout|array|null $layout,
+    ): ChartOptions {
+        $bases = array_values(array_filter([$theme, $options], static fn (mixed $value): bool => $value instanceof ChartOptions || \is_array($value)));
+        if (1 < \count($bases)) {
+            throw new InvalidArgumentException('Pass the chart options once, as the second argument or as $options.');
+        }
+
+        $base = $bases[0] ?? new ChartOptions();
+
+        return (\is_array($base) ? ChartOptions::fromArray($base) : $base)->with(
+            $theme instanceof Theme ? $theme : null,
+            $layout,
+            $options instanceof SvgRenderOptions ? $options : null,
+            $formatter,
         );
+    }
+
+    private static function renderer(ChartOptions $options): SvgRenderer
+    {
+        return new SvgRenderer($options->formatter, options: $options->attributes, layout: $options->layout);
     }
 }

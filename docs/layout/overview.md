@@ -61,13 +61,14 @@ The builders expose the decisions that belong to the chart semantics:
 
 ## Parts to draw
 
-The renderer draws every part of a chart by default. Pass `layout` to `Chart::render()`
-or `Chart::renderDocument()` to leave some out, as an array or a `ChartLayout`:
+The renderer draws every part of a chart by default. Set `layout` in the chart options, or
+pass it by name to `Chart::render()` or `Chart::renderDocument()`, to leave some out, as an
+array or a `ChartLayout`:
 
 ```php
 use Atelier\Chart\Layout\ChartLayout;
 
-echo Chart::render($model, layout: ['title' => false, 'axes' => false]);
+echo Chart::render($model, ['layout' => ['title' => false, 'axes' => false]]);
 echo Chart::render($model, layout: new ChartLayout(legend: false));
 ```
 

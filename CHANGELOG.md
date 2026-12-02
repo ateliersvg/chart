@@ -6,9 +6,12 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 
 ### Added
 
-- `layout` on `Chart::render()` and `Chart::renderDocument()`, as an array or a
-  `ChartLayout`, hides the title, the legend, the axes, or the activity key. The plot takes
-  the room they free.
+- `ChartOptions`, every rendering setting in one value: `theme`, `layout`, `attributes`
+  and `formatter`. `Chart::render()` and `Chart::renderDocument()` take it second, as an
+  object or an array with the same keys. A lone `Theme` second, and the named arguments
+  `theme`, `formatter` and `options`, keep working.
+- `ChartLayout`, the `layout` option, hides the title, the legend, the axes, or the activity
+  key. The plot takes the room they free.
 
 ### Changed
 
