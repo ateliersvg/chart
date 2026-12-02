@@ -70,12 +70,6 @@ final readonly class SvgRenderer implements RendererInterface
     /** The least distance from the gauge center to the baseline of its bounds. */
     private const float GAUGE_BOUND_OFFSET = 27.0;
 
-    /**
-     * How far the gauge may pass its plot, into the plot gap above and the edge below: the
-     * stroke as the stroke of a line does, the bounds as the labels under a radar do.
-     */
-    private const float GAUGE_OVERHANG = 13.0;
-
     /** The font size of the gauge value label. */
     private const float GAUGE_LABEL_SIZE = 28.0;
 
@@ -1540,7 +1534,7 @@ final readonly class SvgRenderer implements RendererInterface
         $series = $chart->series();
         $seriesCount = count($series);
         $showsLegend = $this->layout->legend && 1 < $seriesCount;
-        $frame = (new FrameBuilder())->radial($chart->width(), $chart->height(), $showsLegend ? 1 : 0, $this->layout);
+        $frame = (new FrameBuilder())->gauge($chart->width(), $chart->height(), $showsLegend ? 1 : 0, $this->layout);
         $plot = $frame->plot;
         // The arc thickens with its radius. The gauge is the largest whose arc and bounds fit the
         // plot, centered in it.
@@ -1661,9 +1655,8 @@ final readonly class SvgRenderer implements RendererInterface
     }
 
     /**
-     * The largest radius whose gauge fits the given room: across, the whole stroke; down, the
-     * stroke and bounds, which may pass the room by GAUGE_OVERHANG on each side once centered.
-     * The stroke thickens with the radius, max($minimumStroke, $radius * $thickness), so the
+     * The largest radius whose gauge, stroke and bounds included, fits the given room. The
+     * stroke thickens with the radius, max($minimumStroke, $radius * $thickness), so the
      * radius is found by halving the interval that holds it.
      */
     private function gaugeRadius(float $width, float $height, float $thickness, float $minimumStroke): float
@@ -1672,7 +1665,7 @@ final readonly class SvgRenderer implements RendererInterface
             $strokeWidth = max($minimumStroke, $radius * $thickness);
             [$above, $below] = $this->gaugeExtent($radius, $strokeWidth);
 
-            return 2.0 * $radius + $strokeWidth <= $width && $above + $below <= $height + 2.0 * self::GAUGE_OVERHANG;
+            return 2.0 * $radius + $strokeWidth <= $width && $above + $below <= $height;
         };
         $low = 0.0;
         $high = $width / 2.0;

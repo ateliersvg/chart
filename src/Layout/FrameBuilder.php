@@ -67,6 +67,18 @@ final readonly class FrameBuilder
     /** The gap above the plot, for what overhangs its top edge. */
     private const float PLOT_GAP = 22.0;
 
+    /**
+     * The gap above a gauge. Nothing overhangs the round top of its arc, so it keeps only the
+     * room that sets the arc apart from the title or legend.
+     */
+    private const float GAUGE_GAP = 9.0;
+
+    /**
+     * The edge under a gauge. Its bounds, the lowest thing it draws, stand at the ends of the
+     * arc rather than across the width, so they sit nearer the bottom than a row of labels.
+     */
+    private const float GAUGE_EDGE = 13.0;
+
     /** The column left of a plot that holds its value scale. */
     private const float VALUE_COLUMN = 36.0;
 
@@ -157,7 +169,7 @@ final readonly class FrameBuilder
     }
 
     /**
-     * The room of a chart without side scales: radar, gauge, strip and activity strip. The
+     * The room of a chart without side scales: radar, strip and activity strip. The
      * family fits its mark inside the plot and centers it there.
      */
     public function radial(float $width, float $height, int $legendRows, ChartLayout $layout): PlotFrame
@@ -169,6 +181,23 @@ final readonly class FrameBuilder
             $layout,
             new Insets(0.0, self::EDGE, self::EDGE, self::EDGE),
             self::CATEGORY_ROW,
+        );
+    }
+
+    /**
+     * The room of a gauge: the radial frame, with the smaller gap above and edge below a
+     * gauge needs. The gauge fits its stroke and bounds inside the plot and centers there.
+     */
+    public function gauge(float $width, float $height, int $legendRows, ChartLayout $layout): PlotFrame
+    {
+        return $this->frame(
+            $width,
+            $height,
+            $this->rows($legendRows, $layout),
+            $layout,
+            new Insets(0.0, self::EDGE, self::GAUGE_EDGE, self::EDGE),
+            self::CATEGORY_ROW,
+            self::GAUGE_GAP,
         );
     }
 
@@ -222,12 +251,12 @@ final readonly class FrameBuilder
     /**
      * Stacks the bands from the top, then insets the plot by the given margins.
      */
-    private function frame(float $width, float $height, int $legendRows, ChartLayout $layout, Insets $margins, float $categoryRow): PlotFrame
+    private function frame(float $width, float $height, int $legendRows, ChartLayout $layout, Insets $margins, float $categoryRow, float $gap = self::PLOT_GAP): PlotFrame
     {
         $canvas = Rect::fromSize($width, $height);
         $titleBand = $layout->title ? self::TITLE_BAND : 0.0;
         $legendTop = self::TOP + $titleBand;
-        $top = $legendTop + $legendRows * self::LEGEND_ROW + self::PLOT_GAP;
+        $top = $legendTop + $legendRows * self::LEGEND_ROW + $gap;
         $plotWidth = max(0.0, $width - $margins->left - $margins->right);
         $plotHeight = max(0.0, $height - $top - $margins->bottom);
         $plot = new Rect($margins->left, min($top, $height), $plotWidth, $plotHeight);

@@ -894,8 +894,8 @@ final class SvgRendererTest extends TestCase
         $top = $centerY - $radius - $strokeWidth / 2.0;
         $bottom = $centerY + $strokeWidth / 2.0;
 
-        self::assertGreaterThan(64.0 + 10.0, $top, 'the width bounds the arc');
-        self::assertEqualsWithDelta($top - 64.0, 454.0 - $bottom, 0.01, 'the arc is centered in its plot');
+        self::assertGreaterThan(51.0 + 10.0, $top, 'the width bounds the arc');
+        self::assertEqualsWithDelta($top - 51.0, 467.0 - $bottom, 0.01, 'the arc is centered in its plot');
     }
 
     #[Test]

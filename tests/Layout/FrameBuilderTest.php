@@ -133,4 +133,18 @@ final class FrameBuilderTest extends TestCase
         self::assertSame(250.0, $layout->activityCalendar(480.0, 300.0, new ChartLayout())->plot->bottom());
         self::assertSame(274.0, $layout->activityCalendar(480.0, 300.0, new ChartLayout(key: false))->plot->bottom());
     }
+
+    #[Test]
+    public function keepsASmallerGapAndEdgeAroundAGauge(): void
+    {
+        $layout = new FrameBuilder();
+        $gauge = $layout->gauge(360.0, 220.0, 1, new ChartLayout());
+        $radial = $layout->radial(360.0, 220.0, 1, new ChartLayout());
+
+        self::assertSame(73.0, $gauge->plot->y, 'title, one legend row and the gauge gap');
+        self::assertSame(207.0, $gauge->plot->bottom());
+        self::assertSame($radial->plot->x, $gauge->plot->x);
+        self::assertSame($radial->plot->width, $gauge->plot->width);
+        self::assertSame(21.0, $layout->gauge(360.0, 220.0, 1, new ChartLayout(title: false, legend: false))->plot->y, 'hidden parts take their bands');
+    }
 }
