@@ -50,6 +50,20 @@ final readonly class SvgRenderer implements RendererInterface
         'atelier-chart__gauge-bound',
     ];
 
+    /** How far the category labels of a radar sit beyond its outer ring. */
+    private const float RADAR_LABEL_GAP = 18.0;
+
+    /** The room beside a radar for the labels of its left and right axes. */
+    private const float RADAR_LABEL_WIDTH = 48.0;
+
+    /**
+     * The part of the label ring above and below a radar kept inside its plot. The labels
+     * overhang the rest into the plot gap and the edge, as tick labels do.
+     */
+    private const float RADAR_LABEL_INSET = 9.0;
+
+    private const float RADAR_MINIMUM_RADIUS = 32.0;
+
     public function __construct(
         private ValueFormatterInterface $valueFormatter = new CompactValueFormatter(),
         private PathGeometry $geometry = new PathGeometry(),
@@ -356,14 +370,14 @@ final readonly class SvgRenderer implements RendererInterface
 
     private function renderRadar(Builder $builder, CartesianChart $chart, Theme $theme): void
     {
-        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, (new PlotLayout())->cartesianWidth($chart->width(), $this->layout)) : 0;
-        $frame = (new PlotLayout())->cartesian($chart->width(), $chart->height(), $legendRows, $this->layout);
-        $radarTop = 58.0 - PlotLayout::titleOffset($this->layout) + $legendRows * 20.0;
-        $radarBottom = $chart->height() - 16.0;
-        $centerX = $chart->width() / 2.0;
-        $centerY = ($radarTop + $radarBottom) / 2.0;
-        $radius = min($chart->width() / 2.0 - 74.0, ($radarBottom - $radarTop) / 2.0 - 18.0);
-        if ($radius < 32.0) {
+        $plotLayout = new PlotLayout();
+        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, $plotLayout->radialWidth($chart->width())) : 0;
+        $frame = $plotLayout->radial($chart->width(), $chart->height(), $legendRows, $this->layout);
+        // The radar and its category labels fit the plot, centered in it.
+        $centerX = $frame->plot->x + $frame->plot->width / 2.0;
+        $centerY = $frame->plot->y + $frame->plot->height / 2.0;
+        $radius = min($frame->plot->width / 2.0 - self::RADAR_LABEL_WIDTH, $frame->plot->height / 2.0 - self::RADAR_LABEL_INSET);
+        if ($radius < self::RADAR_MINIMUM_RADIUS) {
             throw new InvalidArgumentException('The radar chart is too small for its legend and axes. Increase its size or reduce its series.');
         }
         $axisCount = count($chart->categories);
@@ -403,8 +417,8 @@ final readonly class SvgRenderer implements RendererInterface
             $angle = -M_PI / 2.0 + 2.0 * M_PI * $index / $axisCount;
             $axisX = $centerX + $radius * cos($angle);
             $axisY = $centerY + $radius * sin($angle);
-            $labelX = $centerX + ($radius + 18.0) * cos($angle);
-            $labelY = $centerY + ($radius + 18.0) * sin($angle) + 4.0;
+            $labelX = $centerX + ($radius + self::RADAR_LABEL_GAP) * cos($angle);
+            $labelY = $centerY + ($radius + self::RADAR_LABEL_GAP) * sin($angle) + 4.0;
             $direction = cos($angle);
             $anchor = $direction < -0.2 ? 'end' : ($direction > 0.2 ? 'start' : 'middle');
 

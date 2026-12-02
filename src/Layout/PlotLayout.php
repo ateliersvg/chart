@@ -94,6 +94,16 @@ final readonly class PlotLayout
     }
 
     /**
+     * The plot width of radial(), the width a legend can wrap in.
+     *
+     * @internal
+     */
+    public function radialWidth(float $width): float
+    {
+        return $width - 2.0 * self::EDGE;
+    }
+
+    /**
      * A plot with categories along the bottom and a value scale on the left; with
      * $numericX the bottom carries a value scale too (scatter and bubble charts).
      */
@@ -127,6 +137,24 @@ final readonly class PlotLayout
         );
 
         return $this->assertReadable($frame);
+    }
+
+    /**
+     * The room of a chart without side scales: radar, gauge, strip and activity strip. The
+     * family fits its mark inside the plot and centers it there.
+     *
+     * @internal
+     */
+    public function radial(float $width, float $height, int $legendRows, ChartLayout $layout): PlotFrame
+    {
+        return $this->frame(
+            $width,
+            $height,
+            $this->rows($legendRows, $layout),
+            $layout,
+            new Insets(0.0, self::EDGE, self::EDGE, self::EDGE),
+            self::CATEGORY_ROW,
+        );
     }
 
     /**

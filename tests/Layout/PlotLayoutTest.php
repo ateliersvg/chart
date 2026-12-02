@@ -84,4 +84,22 @@ final class PlotLayoutTest extends TestCase
         self::assertSame(108.0, $horizontal->plot->x, 'category labels keep their column');
         self::assertSame(394.0, $horizontal->plot->bottom(), 'the value row goes, the edge stays');
     }
+
+    #[Test]
+    public function cutsTheSameBandsForAChartWithoutSideScales(): void
+    {
+        $layout = new PlotLayout();
+        $frame = $layout->radial(480.0, 300.0, 1, new ChartLayout());
+
+        self::assertSame(26.0, $frame->plot->x);
+        self::assertSame(86.0, $frame->plot->y, 'title, one legend row and the plot gap');
+        self::assertSame(274.0, $frame->plot->bottom());
+        self::assertSame($layout->radialWidth(480.0), $frame->plot->width);
+        self::assertSame(34.0, $frame->titleBaseline);
+        self::assertSame(61.0, $frame->legendBaseline);
+
+        $bare = $layout->radial(480.0, 300.0, 1, new ChartLayout(title: false, legend: false));
+        self::assertSame(34.0, $bare->plot->y);
+        self::assertSame(26.0, $bare->plot->x, 'hidden axes free no side margin here');
+    }
 }

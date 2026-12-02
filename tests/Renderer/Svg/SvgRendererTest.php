@@ -831,6 +831,21 @@ final class SvgRendererTest extends TestCase
     }
 
     #[Test]
+    public function keepsTheRadarTitleAndLegendInPlaceWhenTheAxesAreHidden(): void
+    {
+        $model = Chart::radar()->title('Profile')->series('A', ['a' => 3, 'b' => 5, 'c' => 4])->series('B', ['a' => 2, 'b' => 4, 'c' => 5])->build();
+        $positions = static function (string $svg): array {
+            self::assertSame(1, preg_match('/<text x="([\d.]+)"[^>]*class="atelier-chart__title"/', $svg, $title));
+            self::assertSame(1, preg_match('/<rect x="([\d.]+)"[^>]*class="atelier-chart__legend-mark"/', $svg, $legend));
+            self::assertSame(1, preg_match('/<circle cx="([\d.]+)" cy="([\d.]+)"[^>]*class="atelier-chart__radar-center"/', $svg, $center));
+
+            return [$title[1], $legend[1], $center[1], $center[2]];
+        };
+
+        self::assertSame($positions(self::renderWithLayout($model, new ChartLayout())), $positions(self::renderWithLayout($model, new ChartLayout(axes: false))));
+    }
+
+    #[Test]
     public function hidesTheStripLegendThroughTheModelOrTheLayout(): void
     {
         $withoutLegend = self::renderWithLayout(Chart::strip()->withoutLegend()->segment(1, 'A')->build(), new ChartLayout());
