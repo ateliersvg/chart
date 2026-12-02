@@ -102,4 +102,21 @@ final class PlotLayoutTest extends TestCase
         self::assertSame(34.0, $bare->plot->y);
         self::assertSame(26.0, $bare->plot->x, 'hidden axes free no side margin here');
     }
+
+    #[Test]
+    public function putsThePieLegendUnderOrBesideTheDisc(): void
+    {
+        $layout = new PlotLayout();
+
+        $narrow = $layout->pie(480.0, 300.0, 2, false, new ChartLayout());
+        self::assertSame(226.0, $narrow->plot->bottom(), 'two legend rows under the disc');
+        self::assertSame(248.0, $narrow->categoryBaseline);
+
+        $wide = $layout->pie(720.0, 420.0, 1, true, new ChartLayout());
+        self::assertSame(394.0, $wide->plot->bottom());
+        self::assertEqualsWithDelta($layout->pieLegendX(720.0) - 26.0, $wide->plot->right(), 1e-9);
+
+        $bare = $layout->pie(720.0, 420.0, 1, true, new ChartLayout(legend: false));
+        self::assertSame(668.0, $bare->plot->width, 'a hidden legend gives its column back');
+    }
 }

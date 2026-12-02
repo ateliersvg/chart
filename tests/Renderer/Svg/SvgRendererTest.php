@@ -876,6 +876,25 @@ final class SvgRendererTest extends TestCase
     }
 
     #[Test]
+    public function growsThePieIntoTheRoomOfItsLegend(): void
+    {
+        $model = Chart::pie()->title('Share')->slice('A', 3.0)->slice('B', 5.0)->slice('C', 2.0)->size(480.0, 300.0)->build();
+        $disc = static function (ChartLayout $layout) use ($model): array {
+            self::assertSame(1, preg_match('/ A ([\d.]+) /', self::renderWithLayout($model, $layout), $arc));
+            self::assertSame(1, preg_match('/d="M [\d.]+ ([\d.]+) L/', self::renderWithLayout($model, $layout), $center));
+
+            return [(float) $arc[1], (float) $center[1]];
+        };
+
+        [$radius, $centerY] = $disc(new ChartLayout());
+        [$bareRadius, $bareCenterY] = $disc(new ChartLayout(legend: false));
+
+        self::assertGreaterThan($radius, $bareRadius);
+        self::assertEqualsWithDelta((64.0 + 274.0) / 2.0, $bareCenterY, 0.01, 'the disc is centered under the title');
+        self::assertEqualsWithDelta(64.0 + $radius, $centerY, 0.01);
+    }
+
+    #[Test]
     public function hidesTheStripLegendThroughTheModelOrTheLayout(): void
     {
         $withoutLegend = self::renderWithLayout(Chart::strip()->withoutLegend()->segment(1, 'A')->build(), new ChartLayout());

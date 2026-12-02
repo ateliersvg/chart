@@ -42,6 +42,13 @@ final readonly class PlotLayout
      */
     public const float CATEGORY_ROW = 28.0;
 
+    /**
+     * The height of one row of the pie legend under the disc.
+     *
+     * @internal
+     */
+    public const float PIE_LEGEND_ROW = 24.0;
+
     /** The padding above the title band. */
     private const float TOP = 12.0;
 
@@ -65,6 +72,9 @@ final readonly class PlotLayout
 
     /** The room beyond a plot edge for a mark or label centered on it: a point, the last tick label. */
     private const float OVERHANG = 4.0;
+
+    /** The share of a wide pie chart the legend column takes on the right. */
+    private const float PIE_LEGEND_SHARE = 0.42;
 
     /** The smallest plot height that still reads as a chart. */
     private const float MINIMUM_PLOT_HEIGHT = 40.0;
@@ -155,6 +165,37 @@ final readonly class PlotLayout
             new Insets(0.0, self::EDGE, self::EDGE, self::EDGE),
             self::CATEGORY_ROW,
         );
+    }
+
+    /**
+     * The room of a pie disc. A narrow chart puts its legend rows under the plot, the first
+     * one on the category baseline; a wide one puts its legend in a column on the right.
+     *
+     * @internal
+     */
+    public function pie(float $width, float $height, int $legendRows, bool $beside, ChartLayout $layout): PlotFrame
+    {
+        $rows = $layout->legend ? $legendRows : 0;
+        $right = self::EDGE;
+        $bottom = self::EDGE;
+
+        if (0 < $rows && $beside) {
+            $right = $width * self::PIE_LEGEND_SHARE + self::EDGE;
+        } elseif (0 < $rows) {
+            $bottom += $rows * self::PIE_LEGEND_ROW;
+        }
+
+        return $this->frame($width, $height, 0, $layout, new Insets(0.0, $right, $bottom, self::EDGE), self::LEGEND_ROW);
+    }
+
+    /**
+     * The left edge of the legend column of a wide pie chart.
+     *
+     * @internal
+     */
+    public function pieLegendX(float $width): float
+    {
+        return $width * (1.0 - self::PIE_LEGEND_SHARE);
     }
 
     /**

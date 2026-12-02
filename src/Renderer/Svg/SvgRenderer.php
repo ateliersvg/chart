@@ -72,6 +72,10 @@ final readonly class SvgRenderer implements RendererInterface
 
     private const float GAUGE_MINIMUM_RADIUS = 32.0;
 
+    /** The smallest pie disc; one with its legend under it stops at the larger one. */
+    private const float PIE_MINIMUM_RADIUS = 24.0;
+    private const float PIE_MINIMUM_RADIUS_WITH_LEGEND = 34.0;
+
     public function __construct(
         private ValueFormatterInterface $valueFormatter = new CompactValueFormatter(),
         private PathGeometry $geometry = new PathGeometry(),
@@ -1239,40 +1243,36 @@ final readonly class SvgRenderer implements RendererInterface
 
     private function renderPieChart(Builder $builder, PieChart $chart, Theme $theme): void
     {
-        $this->renderTitle($builder, 26.0, 34.0, $chart->title(), $theme);
-
         $wide = $chart->width() >= 520.0;
         $sliceCount = count($chart->slices);
-        $offset = PlotLayout::titleOffset($this->layout);
         $showsLegend = $this->layout->legend;
+        $plotLayout = new PlotLayout();
+        $frame = $plotLayout->pie($chart->width(), $chart->height(), $wide ? 1 : (int) ceil($sliceCount / 2.0), $wide, $this->layout);
+        $plot = $frame->plot;
+        // The disc is the largest that fits the plot, centered in it.
+        $centerX = $plot->x + $plot->width / 2.0;
+        $centerY = $plot->y + $plot->height / 2.0;
+        $radius = min($plot->width, $plot->height) / 2.0;
+
+        $this->renderTitle($builder, $plot->x, $frame->titleBaseline, $chart->title(), $theme);
 
         if (!$showsLegend) {
-            // Without its legend the pie takes the whole canvas below the title.
-            $centerX = $chart->width() / 2.0;
-            $centerY = 70.0 - $offset + ($chart->height() - 88.0 + $offset) / 2.0;
-            $radius = max(24.0, min($chart->width() / 2.0 - 26.0, ($chart->height() - 100.0 + $offset) / 2.0));
+            $radius = max(self::PIE_MINIMUM_RADIUS, $radius);
             $legendX = 0.0;
             $legendY = 0.0;
         } elseif ($wide) {
-            $centerX = $chart->width() * 0.31;
-            $centerY = 70.0 - $offset + ($chart->height() - 88.0 + $offset) / 2.0;
-            $radius = min($chart->width() * 0.205, ($chart->height() - 100.0 + $offset) / 2.0);
-            $legendX = $chart->width() * 0.58;
+            // The legend column is centered on the disc.
+            $legendX = $plotLayout->pieLegendX($chart->width());
             $legendY = $centerY - ($sliceCount - 1) * 15.0;
-            if ($legendY < 66.0 - $offset || $legendY + ($sliceCount - 1) * 30.0 > $chart->height() - 18.0) {
+            if ($legendY < $plot->y || $legendY + ($sliceCount - 1) * 30.0 > $plot->bottom()) {
                 throw new InvalidArgumentException('The pie chart has too many slices for its height. Increase its height or reduce its slices.');
             }
         } else {
-            $legendRows = (int) ceil($sliceCount / 2.0);
-            $availableHeight = $chart->height() - 94.0 + $offset - $legendRows * 24.0;
-            $radius = max(34.0, min($chart->width() * 0.27, $availableHeight / 2.0));
-            $centerX = $chart->width() / 2.0;
-            $centerY = 62.0 - $offset + $radius;
-            $legendX = 24.0;
-            $legendY = $centerY + $radius + 26.0;
-            if ($legendY + max(0, $legendRows - 1) * 24.0 > $chart->height() - 18.0) {
+            if ($radius < self::PIE_MINIMUM_RADIUS_WITH_LEGEND) {
                 throw new InvalidArgumentException('The pie chart has too many slices for its dimensions. Increase its size or reduce its slices.');
             }
+            $legendX = $plot->x;
+            $legendY = $frame->categoryBaseline;
         }
 
         $innerRadius = $radius * $chart->innerRadiusRatio;
@@ -1311,7 +1311,7 @@ final readonly class SvgRenderer implements RendererInterface
                 $itemY = $legendY + $sliceIndex * 30.0;
             } else {
                 $itemX = $legendX + ($sliceIndex % 2) * ($chart->width() / 2.0 - 12.0);
-                $itemY = $legendY + intdiv($sliceIndex, 2) * 24.0;
+                $itemY = $legendY + intdiv($sliceIndex, 2) * PlotLayout::PIE_LEGEND_ROW;
             }
 
             $this->addRect($builder, $itemX, $itemY - 7.0, 12.0, 4.0, $color, 2.0, 'atelier-chart__pie-legend-mark');
