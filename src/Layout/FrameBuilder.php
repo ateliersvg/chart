@@ -127,19 +127,23 @@ final readonly class FrameBuilder
     /**
      * The width of a cartesian plot, the room its legend wraps in.
      */
-    public function cartesianWidth(float $width, ChartLayout $layout = new ChartLayout()): float
+    public function cartesianWidth(float $width, ChartLayout $layout = new ChartLayout(), ?Insets $reach = null): float
     {
-        return $width - $this->padding($layout)->right - $this->cartesianLeft($layout);
+        $padding = $this->padding($layout);
+        $scales = $this->scales($layout, new Insets(0.0, 0.0, 0.0, $layout->axes ? self::VALUE_COLUMN : 0.0), $reach);
+
+        return $width - $padding->right - $scales->right - $padding->left - $scales->left;
     }
 
     /**
      * The plot width of horizontalBar(), the width a legend can wrap in.
      */
-    public function horizontalBarWidth(float $width, ChartLayout $layout = new ChartLayout()): float
+    public function horizontalBarWidth(float $width, ChartLayout $layout = new ChartLayout(), ?Insets $reach = null): float
     {
         $padding = $this->padding($layout);
+        $scales = $this->scales($layout, new Insets(0.0, self::OVERHANG, 0.0, self::CATEGORY_COLUMN), $reach);
 
-        return $width - $padding->right - self::OVERHANG - $padding->left - self::CATEGORY_COLUMN;
+        return $width - $padding->right - $scales->right - $padding->left - $scales->left;
     }
 
     /**
@@ -153,8 +157,13 @@ final readonly class FrameBuilder
     /**
      * A plot with categories along the bottom and a value scale on the left; with
      * $numericX the bottom carries a value scale too (scatter and bubble charts).
+     *
+     * $reach is how far the labels and marks of the chart reach past each plot edge, the
+     * left one measured from the value labels. With a padding, the scale columns, rows and
+     * the plot gap grow to hold it, so nothing crosses the padding. Without one, the family
+     * edges hold it as they always have.
      */
-    public function cartesian(float $width, float $height, bool|int $legendRows = 0, ChartLayout $layout = new ChartLayout(), bool $numericX = false): PlotFrame
+    public function cartesian(float $width, float $height, bool|int $legendRows = 0, ChartLayout $layout = new ChartLayout(), bool $numericX = false, ?Insets $reach = null): PlotFrame
     {
         // The bottom row holds the category labels, or the value scale and the axis name of a
         // numeric x axis, down to their descent; without them, the overhang of the points.
@@ -173,15 +182,17 @@ final readonly class FrameBuilder
             self::CATEGORY_ROW,
             $this->rows($legendRows, $layout) * self::LEGEND_ROW,
             LegendPosition::Bottom === $layout->legend,
+            reach: $reach,
         );
 
         return $this->assertReadable($frame, $layout);
     }
 
     /**
-     * A plot with categories on the left and the value scale along the bottom.
+     * A plot with categories on the left and the value scale along the bottom. $reach
+     * works as in cartesian(), its left side measured from the category labels.
      */
-    public function horizontalBar(float $width, float $height, bool|int $legendRows = 0, ChartLayout $layout = new ChartLayout()): PlotFrame
+    public function horizontalBar(float $width, float $height, bool|int $legendRows = 0, ChartLayout $layout = new ChartLayout(), ?Insets $reach = null): PlotFrame
     {
         $row = $layout->axes ? self::VALUE_ROW + self::LABEL_DESCENT : 0.0;
         $frame = $this->frame(
@@ -193,6 +204,7 @@ final readonly class FrameBuilder
             self::VALUE_ROW,
             $this->rows($legendRows, $layout) * self::LEGEND_ROW,
             LegendPosition::Bottom === $layout->legend,
+            reach: $reach,
         );
 
         return $this->assertReadable($frame, $layout);
@@ -326,8 +338,13 @@ final readonly class FrameBuilder
         float $legendBand = 0.0,
         bool $legendBelow = false,
         float $gap = self::PLOT_GAP,
+        ?Insets $reach = null,
     ): PlotFrame {
         $canvas = Rect::fromSize($width, $height);
+        $scales = $this->scales($layout, $scales, $reach);
+        if (null !== $layout->padding && null !== $reach) {
+            $gap = max($gap, $reach->top);
+        }
         $titleAbove = TitlePosition::Top === $layout->title ? self::TITLE_BAND : 0.0;
         $titleBelow = TitlePosition::Bottom === $layout->title ? self::TITLE_BAND : 0.0;
         $legendAbove = $legendBelow ? 0.0 : $legendBand;
@@ -358,6 +375,24 @@ final readonly class FrameBuilder
     }
 
     /**
+     * The scale columns and rows of a family; with a padding, each grows to what the chart
+     * reaches past the plot on that side.
+     */
+    private function scales(ChartLayout $layout, Insets $fixed, ?Insets $reach): Insets
+    {
+        if (null === $layout->padding || null === $reach) {
+            return $fixed;
+        }
+
+        return new Insets(
+            $fixed->top,
+            max($fixed->right, $reach->right),
+            max($fixed->bottom, $reach->bottom),
+            max($fixed->left, $reach->left),
+        );
+    }
+
+    /**
      * The edges of the layout, or the ones each family keeps: a top padding above the
      * title band, and an edge on the other sides.
      */
@@ -373,14 +408,6 @@ final readonly class FrameBuilder
         }
 
         return $frame;
-    }
-
-    /** The left margin holds the value scale; without axes it is the padding alone. */
-    private function cartesianLeft(ChartLayout $layout): float
-    {
-        $left = $this->padding($layout)->left;
-
-        return $layout->axes ? $left + self::VALUE_COLUMN : $left;
     }
 
     private function rows(bool|int $legendRows, ChartLayout $layout): int

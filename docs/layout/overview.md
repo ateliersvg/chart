@@ -120,8 +120,17 @@ inside it, and every row under the plot holds its labels down to their descent: 
 category or value row, the axis name of a scatter or bubble chart, the bottom radar labels,
 the gauge bounds, the rows of a pie, strip, or activity chart, and the bottom legend and
 title bands. With a padding of 0 the plot reaches the canvas edge less those columns and
-rows, and the lowest text ends on the edge. A padding too large for the chart throws an
-`InvalidArgumentException` that names it.
+rows, and the lowest text ends on the edge.
+
+On the sides, a padding also holds what the labels and marks need, from estimated text
+widths: the value column widens to the longest tick label, the category column of a
+horizontal bar chart to the longest category, a radar shrinks to keep its side labels in,
+and scatter and bubble plots keep room for a point on a bound of the domain. A label that
+would still cross the padding, such as the last category label of a line chart, moves back
+inside it. Without `padding`, these labels may reach into the family edges as before. Text
+is never wrapped: a title wider than the room starts at the left padding and runs past
+the right one. A padding too large for the chart throws an `InvalidArgumentException` that
+names it.
 
 One layout serves charts of every family. An option a family has no part for is ignored:
 `keys` on a pie, `'right'` on a bar chart. An unknown option, a value of the wrong type, an

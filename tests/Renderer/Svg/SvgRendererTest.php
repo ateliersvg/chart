@@ -908,9 +908,15 @@ final class SvgRendererTest extends TestCase
     }
 
     #[Test]
-    public function keepsEveryRowAndBandInsideThePadding(): void
+    public function keepsEveryLabelAndMarkInsideThePadding(): void
     {
         $models = [
+            Chart::bar()->title('Revenue')->series('Revenue', ['North America' => -12500, 'Europe' => 31000, 'Asia Pacific' => 24000])->build(),
+            Chart::stackedBar()->horizontal()->title('Title')->series('A', ['North America region' => 1250, 'Europe' => 3100])->series('B', ['North America region' => 200, 'Europe' => 400])->build(),
+            Chart::divergingBar()->horizontal()->showValues()->title('Title')->series('A', ['Q1' => 30, 'Q2' => 50])->series('B', ['Q1' => 20, 'Q2' => 40])->build(),
+            Chart::radar()->title('Title')->series('A', ['Reliability' => 3, 'Performance' => 5, 'Documentation' => 4, 'Accessibility' => 2, 'Security' => 5])->build(),
+            Chart::bubble()->title('Title')->axes('X', 'Y')->series('A', [['x' => 0, 'y' => 0, 'size' => 50], ['x' => 10, 'y' => 10, 'size' => 200]])->build(),
+            Chart::line()->title('Title')->size(480.0, 300.0)->series('A', ['January 2026' => 3, 'February 2026' => 5, 'March 2026' => 4, 'April 2026' => 6])->build(),
             Chart::bar()->title('Title')->series('A', ['Q1' => -3, 'Q2' => 3])->series('B', ['Q1' => 2, 'Q2' => 4])->build(),
             Chart::stackedBar()->horizontal()->title('Title')->series('A', ['Q1' => 3, 'Q2' => 5])->series('B', ['Q1' => 2, 'Q2' => 4])->build(),
             Chart::divergingBar()->showValues()->title('Title')->series('A', ['Q1' => 3, 'Q2' => 5])->series('B', ['Q1' => 2, 'Q2' => 4])->build(),
@@ -938,12 +944,34 @@ final class SvgRendererTest extends TestCase
                 $svg = self::renderWithLayout($model, $layout);
                 $document = new \DOMDocument();
                 $document->loadXML($svg);
+                $inside = function (array $box, string $what) use ($model, $layout): void {
+                    \assert(null !== $layout->padding);
+                    $where = $model::class.' '.$layout->title?->value.'/'.$layout->legend?->value.' '.$what;
+                    self::assertGreaterThanOrEqual($layout->padding->left - 0.01, $box[0], $where);
+                    self::assertGreaterThanOrEqual($layout->padding->top - 0.01, $box[1], $where);
+                    self::assertLessThanOrEqual($model->width() - $layout->padding->right + 0.01, $box[2], $where);
+                    self::assertLessThanOrEqual($model->height() - $layout->padding->bottom + 0.01, $box[3], $where);
+                };
                 foreach ($document->getElementsByTagName('text') as $text) {
-                    $size = (float) ($text->getAttribute('font-size') ?: ($text->parentNode instanceof \DOMElement ? $text->parentNode->getAttribute('font-size') : ''));
+                    $attribute = static fn (string $name): string => $text->getAttribute($name) ?: ($text->parentNode instanceof \DOMElement ? $text->parentNode->getAttribute($name) : '');
+                    $size = (float) $attribute('font-size');
+                    $width = 0.6 * $size * mb_strlen($text->textContent);
+                    $x = (float) $text->getAttribute('x');
+                    $start = match ($attribute('text-anchor')) {
+                        'middle' => $x - $width / 2.0,
+                        'end' => $x - $width,
+                        default => $x,
+                    };
                     $y = (float) $text->getAttribute('y');
-                    $where = $model::class.' '.$layout->title?->value.'/'.$layout->legend?->value.' '.$text->textContent;
-                    self::assertGreaterThanOrEqual($layout->padding->top, $y - 0.72 * $size, $where);
-                    self::assertLessThanOrEqual($model->height() - $layout->padding->bottom, $y + 0.22 * $size, $where);
+                    if ($width <= $model->width() - $layout->padding->horizontal()) {
+                        $inside([$start, $y - 0.72 * $size, $start + $width, $y + 0.22 * $size], $text->textContent);
+                    }
+                }
+                foreach ($document->getElementsByTagName('circle') as $circle) {
+                    $radius = (float) $circle->getAttribute('r') + (float) $circle->getAttribute('stroke-width') / 2.0;
+                    $cx = (float) $circle->getAttribute('cx');
+                    $cy = (float) $circle->getAttribute('cy');
+                    $inside([$cx - $radius, $cy - $radius, $cx + $radius, $cy + $radius], 'circle');
                 }
             }
         }

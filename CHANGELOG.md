@@ -15,8 +15,10 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
   (`auto`, `top`, `bottom`, `right`), picks the category labels drawn (`keys`: `auto`,
   `all`, a step, or a closure, through `Keys`), and sets the `padding` around the chart as
   `Insets` or a CSS-like list of 1 to 4 numbers; the array form also takes these objects.
-  Text under the plot stays inside the padding, down to its descent. Hiding the legend of an
-  activity calendar hides its intensity key. An option a family has no part for is ignored.
+  Labels and points stay inside a padding: rows hold their descent, columns widen to the
+  estimated width of their labels, and an outer label moves back inside. Hiding the legend
+  of an activity calendar hides its intensity key. An option a family has no part for is
+  ignored.
 
 ### Changed
 
