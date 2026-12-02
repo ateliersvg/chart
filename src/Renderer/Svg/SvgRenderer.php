@@ -76,7 +76,8 @@ final readonly class SvgRenderer implements RendererInterface
      */
     private const float GAUGE_OVERHANG = 13.0;
 
-    private const float GAUGE_MINIMUM_RADIUS = 32.0;
+    /** The font size of the gauge value label. */
+    private const float GAUGE_LABEL_SIZE = 28.0;
 
     /** The thinnest strip that still shows its segments. */
     private const float STRIP_MINIMUM_THICKNESS = 20.0;
@@ -1539,7 +1540,7 @@ final readonly class SvgRenderer implements RendererInterface
         // The arc thickens with its radius. The gauge is the largest whose arc and bounds fit the
         // plot, centered in it.
         [$thickness, $minimumStroke] = 1 === $seriesCount ? [0.15, 14.0] : [0.11, 12.0];
-        $radius = max(self::GAUGE_MINIMUM_RADIUS, $this->gaugeRadius($plot->width, $plot->height, $thickness, $minimumStroke));
+        $radius = $this->gaugeRadius($plot->width, $plot->height, $thickness, $minimumStroke);
         $strokeWidth = max($minimumStroke, $radius * $thickness);
         $boundOffset = max(self::GAUGE_BOUND_OFFSET, $strokeWidth / 2.0 + self::GAUGE_BOUND_GAP);
         [$above, $below] = $this->gaugeExtent($radius, $strokeWidth);
@@ -1547,6 +1548,14 @@ final readonly class SvgRenderer implements RendererInterface
         $centerY = $plot->y + ($plot->height - $above - $below) / 2.0 + $above;
         $boundY = $centerY + $boundOffset;
         $radiusStep = $strokeWidth + 9.0;
+        $valueLabel = $this->formatValue($chart->value).$chart->unit;
+        $labelLift = 1 === $seriesCount ? 18.0 : 12.0;
+        // The value label sits inside the innermost arc: its farthest corner, at an estimated
+        // 0.6 em per character and a 0.72 em cap height, must stay inside the arc's inner edge.
+        $labelReach = hypot(0.3 * self::GAUGE_LABEL_SIZE * mb_strlen($valueLabel), $labelLift + 0.72 * self::GAUGE_LABEL_SIZE);
+        if ($labelReach > $radius - ($seriesCount - 1) * $radiusStep - $strokeWidth / 2.0) {
+            throw new InvalidArgumentException('The gauge is too small for its arcs and value label. Increase its size or reduce its series.');
+        }
         $columnWidth = $plot->width / $seriesCount;
 
         if ($showsLegend) {
@@ -1614,10 +1623,10 @@ final readonly class SvgRenderer implements RendererInterface
         $this->addText(
             $builder,
             $centerX,
-            $centerY - (1 === $seriesCount ? 18.0 : 12.0),
-            $this->formatValue($chart->value).$chart->unit,
+            $centerY - $labelLift,
+            $valueLabel,
             $theme->textColor,
-            28.0,
+            self::GAUGE_LABEL_SIZE,
             'middle',
             650,
             'atelier-chart__gauge-label',

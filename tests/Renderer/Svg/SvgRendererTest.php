@@ -862,6 +862,29 @@ final class SvgRendererTest extends TestCase
     }
 
     #[Test]
+    public function keepsEveryGaugeArcClearOfTheValueLabel(): void
+    {
+        $svg = self::renderWithLayout(Chart::gauge(78.0)->unit('%')->label('Overall')->series('Q', 86.0)->series('R', 71.0)->build(), new ChartLayout());
+
+        preg_match_all('/d="M [\d.]+ ([\d.]+) A ([\d.]+) [^"]*"[^>]*class="atelier-chart__gauge-track"[^>]*stroke-width="([\d.]+)"/', $svg, $arcs, \PREG_SET_ORDER);
+        self::assertCount(3, $arcs);
+        [, $centerY, $innerRadius, $strokeWidth] = array_map(floatval(...), $arcs[2]);
+        self::assertSame(1, preg_match('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__gauge-label">78%</', $svg, $label));
+        $corner = hypot(0.3 * 28.0 * 3, $centerY - (float) $label[1] + 0.72 * 28.0);
+
+        self::assertLessThanOrEqual($innerRadius - $strokeWidth / 2.0, $corner);
+    }
+
+    #[Test]
+    public function rejectsAGaugeTooSmallForItsArcs(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The gauge is too small');
+
+        self::renderWithLayout(Chart::gauge(78.0)->unit('%')->label('A')->series('Q', 86.0)->series('R', 71.0)->size(240.0, 160.0)->build(), new ChartLayout());
+    }
+
+    #[Test]
     public function centersAGaugeBoundByItsWidth(): void
     {
         $svg = self::renderWithLayout(Chart::gauge(60.0)->size(320.0, 480.0)->build(), new ChartLayout(axes: false));
