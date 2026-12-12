@@ -10,11 +10,22 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
   and `formatter`. `Chart::render()` and `Chart::renderDocument()` take it second, as an
   object or an array with the same keys. A lone `Theme` second, and the named arguments
   `theme`, `formatter` and `options`, keep working.
-- `ChartLayout`, the `layout` option, hides the title, the legend, the axes, or the activity
-  key. The plot takes the room they free.
+- `ChartLayout`, the `layout` option, hides the title, the legend, or the axes, and the plot
+  takes the room they free. It also places the title (`top`, `bottom`) and the legend
+  (`auto`, `top`, `bottom`, `right`), picks the category labels drawn (`keys`: `auto`,
+  `all`, a step, or a closure, through `Keys`), and sets the `padding` around the chart as
+  `Insets` or a CSS-like list of 1 to 4 numbers; the array form also takes these objects.
+  What a chart draws past its plot (label descents, points, pie rows) lives in the padding,
+  raised to hold it; a padding equal to a family's edges renders as none. Hiding the legend
+  of an activity calendar hides its intensity key. An option a family has no part for is
+  ignored.
 
 ### Changed
 
+- Category labels that would overlap are thinned to every n-th one from the first, with n
+  the smallest step that keeps them apart, on bar, line, area, stacked, and diverging
+  charts in both orientations. Twenty-four `Jan 2025` labels on a 720 px line chart drew
+  over each other; 8 are drawn. Labels that fit render as before.
 - Activity cells grow into the room the chart gives them, past the former 20 px limit. The
   grid is centered, the key sits under it, and period labels skip columns so they never
   overlap. A label that would pass the right edge is left out.

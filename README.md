@@ -163,11 +163,13 @@ echo Chart::render($model, options: new SvgRenderOptions(
 Enable these options when a stylesheet or script needs to address chart elements.
 They also apply to `Chart::renderDocument()` and `SvgRenderer`.
 
-Leave out the title, the legend, the axes, or the activity key with `layout`; the plot
-takes the room they free:
+Leave out the title, the legend, or the axes with `layout`, and the plot takes the room
+they free. The same option moves the title and legend, thins the category labels, and sets
+the padding:
 
 ```php
 echo Chart::render($model, layout: ['legend' => false, 'axes' => false]);
+echo Chart::render($model, layout: ['title' => 'bottom', 'legend' => 'bottom', 'keys' => 3, 'padding' => 8]);
 ```
 
 ## Error handling

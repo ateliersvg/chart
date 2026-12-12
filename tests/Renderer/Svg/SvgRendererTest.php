@@ -8,6 +8,9 @@ use Atelier\Chart\Chart;
 use Atelier\Chart\Exception\InvalidArgumentException;
 use Atelier\Chart\Layout\ChartLayout;
 use Atelier\Chart\Layout\FrameBuilder;
+use Atelier\Chart\Layout\Keys;
+use Atelier\Chart\Layout\LegendPosition;
+use Atelier\Chart\Layout\TitlePosition;
 use Atelier\Chart\Model\ActivityCell;
 use Atelier\Chart\Model\ActivityChart;
 use Atelier\Chart\Model\CartesianChart;
@@ -29,6 +32,7 @@ use Atelier\Chart\Renderer\Svg\SvgRenderer;
 use Atelier\Chart\Renderer\Svg\SvgRenderOptions;
 use Atelier\Chart\Scale\LinearScale;
 use Atelier\Chart\Theme\Theme;
+use Atelier\Layout\Geometry\Insets;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -52,6 +56,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(LinearScale::class)]
 #[UsesClass(ChartLayout::class)]
 #[UsesClass(FrameBuilder::class)]
+#[UsesClass(Keys::class)]
 final class SvgRendererTest extends TestCase
 {
     #[Test]
@@ -805,12 +810,272 @@ final class SvgRendererTest extends TestCase
     }
 
     #[Test]
-    public function hidesTheActivityKey(): void
+    public function hidesTheActivityKeyWithTheLegend(): void
     {
         $model = Chart::activity()->series('C', ['a' => 1, 'b' => 2, 'c' => 0])->build();
 
         self::assertStringContainsString('activity-legend-step', self::renderWithLayout($model, new ChartLayout()));
-        self::assertStringNotContainsString('activity-legend', self::renderWithLayout($model, new ChartLayout(key: false)));
+        self::assertStringNotContainsString('activity-legend', self::renderWithLayout($model, new ChartLayout(legend: false)));
+    }
+
+    #[Test]
+    public function placesTheActivityKeyAboveTheGrid(): void
+    {
+        $values = [];
+        for ($day = 1; $day <= 21; ++$day) {
+            $values['D'.$day] = $day % 3;
+        }
+
+        $svg = self::renderWithLayout(Chart::activity()->series('Work', $values)->size(720.0, 600.0)->build(), new ChartLayout(legend: LegendPosition::Top));
+
+        preg_match_all('/<rect x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__activity-cell"/', $svg, $cells);
+        $gridTop = min(array_map(floatval(...), $cells[1]));
+        self::assertSame(1, preg_match('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__activity-period"/', $svg, $period));
+        self::assertSame(1, preg_match('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__activity-legend-label">More/', $svg, $more));
+        preg_match_all('/<rect x="[\d.]+" y="([\d.]+)" width="13" height="13"[^>]*class="atelier-chart__activity-legend-step"/', $svg, $steps);
+
+        self::assertEqualsWithDelta($gridTop - 11.0, (float) $period[1], 0.01);
+        self::assertLessThan((float) $period[1] - 9.0, max(array_map(floatval(...), $steps[1])) + 13.0, 'the steps end above the period labels');
+        self::assertLessThan($gridTop, (float) $more[1]);
+        self::assertSame(1, preg_match('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__title"/', $svg, $title));
+        self::assertLessThan(min(array_map(floatval(...), $steps[1])), (float) $title[1], 'the title stays above the key');
+    }
+
+    #[Test]
+    public function putsABottomLegendBetweenTheCategoryRowAndABottomTitle(): void
+    {
+        $model = Chart::bar()->title('Revenue')->series('A', ['Q1' => 10, 'Q2' => 20])->series('B', ['Q1' => 15, 'Q2' => 5])->build();
+        $svg = self::renderWithLayout($model, new ChartLayout(title: TitlePosition::Bottom, legend: LegendPosition::Bottom));
+        $baseline = static function (string $class) use ($svg): float {
+            self::assertSame(1, preg_match('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__'.$class.'"/', $svg, $match), $class);
+
+            return (float) $match[1];
+        };
+        self::assertSame(1, preg_match('/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)"[^>]*class="atelier-chart__bar"/', $svg, $bar));
+
+        self::assertLessThan($baseline('category-label'), (float) $bar[1] + (float) $bar[2], 'the plot ends above the category row');
+        self::assertGreaterThanOrEqual($baseline('category-label') + 11.0, $baseline('legend-label') - 8.0, 'the legend clears the category labels');
+        self::assertGreaterThanOrEqual($baseline('legend-label') + 11.0, $baseline('title') - 13.0, 'the title clears the legend');
+        self::assertLessThanOrEqual($model->height(), $baseline('title') + 5.0);
+    }
+
+    #[Test]
+    public function keepsTheAxisNameOfAScatterAboveABottomTitle(): void
+    {
+        $model = Chart::scatter()->title('Spread')->axes('Effort', 'Impact')->series('A', [['x' => 1, 'y' => 2], ['x' => 4, 'y' => 6]])->build();
+        $svg = self::renderWithLayout($model, new ChartLayout(title: TitlePosition::Bottom));
+
+        self::assertSame(1, preg_match('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__axis-label">Effort/', $svg, $axisName));
+        self::assertSame(1, preg_match('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__title"/', $svg, $title));
+        self::assertGreaterThan((float) $axisName[1] + 13.0, (float) $title[1]);
+    }
+
+    #[Test]
+    public function rendersEveryFamilyWithAPaddingOfZero(): void
+    {
+        $zero = new ChartLayout(padding: Insets::zero());
+        $models = [
+            Chart::bar()->series('A', ['Q1' => 1, 'Q2' => 2])->series('B', ['Q1' => 2, 'Q2' => 1])->build(),
+            Chart::stackedBar()->horizontal()->series('A', ['Q1' => 1, 'Q2' => 2])->series('B', ['Q1' => 2, 'Q2' => 1])->build(),
+            Chart::divergingBar()->series('A', ['Q1' => 1])->series('B', ['Q1' => 2])->build(),
+            Chart::scatter()->series('A', [['x' => 1, 'y' => 2]])->build(),
+            Chart::radar()->series('A', ['a' => 1, 'b' => 2, 'c' => 3])->build(),
+            Chart::pie()->slice('A', 1)->slice('B', 2)->build(),
+            Chart::strip()->segment(1, 'A')->segment(2, 'B')->build(),
+            Chart::gauge(60.0)->build(),
+            Chart::activity()->series('A', ['a' => 1, 'b' => 2])->build(),
+            Chart::activity()->strip()->series('A', ['a' => 1, 'b' => 2])->build(),
+        ];
+
+        foreach ($models as $model) {
+            self::assertStringContainsString('</svg>', self::renderWithLayout($model, $zero), $model::class);
+        }
+
+        $bar = self::renderWithLayout($models[0], new ChartLayout(title: false, legend: false, axes: false, padding: Insets::zero()));
+        self::assertStringContainsString('<line x1="0" y1="', $bar, 'the baseline starts at the canvas edge');
+        self::assertMatchesRegularExpression('/<line x1="0" y1="[\d.]+" x2="720" /', $bar, 'and ends at the other one');
+    }
+
+    #[Test]
+    public function keepsTheCategoryRowInsideAPaddingOfZero(): void
+    {
+        $model = Chart::bar()->series('A', ['Q1' => 1, 'Q2' => 3, 'Q3' => 2])->series('B', ['Q1' => 2, 'Q2' => 1, 'Q3' => 4])->size(480.0, 300.0)->build();
+        $svg = self::renderWithLayout($model, new ChartLayout(padding: Insets::zero()));
+
+        preg_match_all('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__category-label"/', $svg, $rows);
+        self::assertCount(3, $rows[1]);
+        self::assertEqualsWithDelta(300.0 - FrameBuilder::LABEL_DESCENT, (float) $rows[1][0], 0.01, 'the descent of the labels ends on the canvas edge');
+    }
+
+    #[Test]
+    public function keepsEveryRowBandAndPointOnTheCanvasWithASmallPadding(): void
+    {
+        $models = [
+            Chart::bar()->title('Title')->showValues()->series('A', ['Q1' => -3, 'Q2' => 3])->series('B', ['Q1' => 2, 'Q2' => 4])->build(),
+            Chart::stackedBar()->horizontal()->title('Title')->series('A', ['Q1' => 3, 'Q2' => 5])->series('B', ['Q1' => 2, 'Q2' => 4])->build(),
+            Chart::divergingBar()->showValues()->title('Title')->series('A', ['Q1' => 3, 'Q2' => 5])->series('B', ['Q1' => 2, 'Q2' => 4])->build(),
+            Chart::scatter()->title('Title')->axes('Effort', 'Impact')->series('A', [['x' => 0, 'y' => 0], ['x' => 8, 'y' => 6]])->series('B', [['x' => 2, 'y' => 5]])->build(),
+            Chart::radar()->title('Title')->series('A', ['a' => 3, 'b' => 5, 'c' => 4, 'd' => 2])->series('B', ['a' => 2, 'b' => 4, 'c' => 5, 'd' => 4])->build(),
+            Chart::pie()->title('Title')->size(480.0, 300.0)->slice('Alpha', 3)->slice('Beta', 5)->slice('Gamma', 2)->build(),
+            Chart::donut()->title('Title')->size(720.0, 420.0)->slice('Alpha', 3)->slice('Beta', 5)->slice('Gamma', 2)->build(),
+            Chart::strip()->title('Title')->size(480.0, 200.0)->segment(12, 'A')->segment(3, 'B')->segment(5, 'C')->build(),
+            Chart::gauge(60.0)->title('Title')->size(480.0, 280.0)->series('A', 60.0)->series('B', 30.0)->build(),
+            Chart::activity()->title('Title')->series('A', array_combine(array_map(static fn (int $day): string => 'Day '.$day, range(1, 84)), array_map(static fn (int $day): float => (float) ($day % 4), range(1, 84))))->build(),
+            Chart::activity()->strip()->title('Title')->summary('99%')->size(480.0, 180.0)->series('A', ['a' => 1, 'b' => 2, 'c' => 3])->build(),
+        ];
+        $layouts = [];
+        foreach ([TitlePosition::Top, TitlePosition::Bottom, false] as $title) {
+            foreach ([LegendPosition::Auto, LegendPosition::Top, LegendPosition::Bottom, LegendPosition::Right] as $legend) {
+                foreach ([true, false] as $axes) {
+                    foreach ([Insets::zero(), Insets::all(2.0)] as $padding) {
+                        $layouts[] = new ChartLayout($title, $legend, $axes, null, $padding);
+                    }
+                }
+            }
+        }
+
+        foreach ($models as $model) {
+            foreach ($layouts as $layout) {
+                $document = new \DOMDocument();
+                $document->loadXML(self::renderWithLayout($model, $layout));
+                $where = static fn (string $what): string => $model::class.' '.$layout->title?->value.'/'.$layout->legend?->value.($layout->axes ? '' : ' without axes').' '.$what;
+                foreach ($document->getElementsByTagName('text') as $text) {
+                    $size = (float) ($text->getAttribute('font-size') ?: ($text->parentNode instanceof \DOMElement ? $text->parentNode->getAttribute('font-size') : ''));
+                    $y = (float) $text->getAttribute('y');
+                    self::assertGreaterThanOrEqual(0.0, $y - 0.72 * $size, $where($text->textContent));
+                    self::assertLessThanOrEqual($model->height(), $y + 0.22 * $size, $where($text->textContent));
+                }
+                foreach ($document->getElementsByTagName('circle') as $circle) {
+                    $reach = (float) $circle->getAttribute('r') + (float) $circle->getAttribute('stroke-width') / 2.0;
+                    $cx = (float) $circle->getAttribute('cx');
+                    $cy = (float) $circle->getAttribute('cy');
+                    self::assertGreaterThanOrEqual(-0.01, min($cx - $reach, $cy - $reach), $where('point'));
+                    self::assertLessThanOrEqual(0.01, max($cx + $reach - $model->width(), $cy + $reach - $model->height()), $where('point'));
+                }
+                foreach ($document->getElementsByTagName('rect') as $rect) {
+                    self::assertLessThanOrEqual($model->height() + 0.01, (float) $rect->getAttribute('y') + (float) $rect->getAttribute('height'), $where('rect'));
+                }
+            }
+        }
+    }
+
+    #[Test]
+    public function runsThePieRowsPastThePlotIntoThePadding(): void
+    {
+        $model = Chart::pie()->size(480.0, 300.0)->slice('Alpha', 3)->slice('Beta', 5)->slice('Gamma', 2)->build();
+
+        self::assertMatchesRegularExpression('/<text x="463" y="[\d.]+"[^>]*class="atelier-chart__pie-value"/', self::renderWithLayout($model, new ChartLayout()), '9 px past the plot, 17 px from the edge');
+        self::assertMatchesRegularExpression('/<text x="449" y="[\d.]+"[^>]*class="atelier-chart__pie-value"/', self::renderWithLayout($model, new ChartLayout(padding: new Insets(10.0, 40.0, 10.0, 40.0))));
+        self::assertMatchesRegularExpression('/<text x="480" y="[\d.]+"[^>]*class="atelier-chart__pie-value"/', self::renderWithLayout($model, new ChartLayout(padding: Insets::zero())), 'a padding of 0 is raised to the overhang');
+    }
+
+    #[Test]
+    public function rendersAPaddingEqualToTheFamilyEdgesAsNoPadding(): void
+    {
+        $edges = new Insets(12.0, 26.0, 26.0, 26.0);
+        $models = [
+            [Chart::bar()->title('Title')->series('A', ['Q1' => -3, 'Q2' => 3])->series('B', ['Q1' => 2, 'Q2' => 4])->build(), $edges],
+            [Chart::line()->title('Title')->series('A', ['Q1' => 1, 'Q2' => 3])->series('B', ['Q1' => 2, 'Q2' => 4])->build(), $edges],
+            [Chart::stackedBar()->horizontal()->title('Title')->series('A', ['Q1' => 3, 'Q2' => 5])->series('B', ['Q1' => 2, 'Q2' => 4])->build(), $edges],
+            [Chart::divergingBar()->title('Title')->series('A', ['Q1' => 3, 'Q2' => 5])->series('B', ['Q1' => 2, 'Q2' => 4])->build(), $edges],
+            [Chart::scatter()->title('Title')->axes('Effort', 'Impact')->series('A', [['x' => 0, 'y' => 0], ['x' => 8, 'y' => 6]])->series('B', [['x' => 2, 'y' => 5]])->build(), $edges],
+            [Chart::bubble()->title('Title')->series('A', [['x' => 0, 'y' => 0, 'size' => 50], ['x' => 10, 'y' => 10, 'size' => 200]])->series('B', [['x' => 4, 'y' => 4, 'size' => 80]])->build(), $edges],
+            [Chart::radar()->title('Title')->series('A', ['a' => 3, 'b' => 5, 'c' => 4])->series('B', ['a' => 2, 'b' => 4, 'c' => 5])->build(), $edges],
+            [Chart::pie()->title('Title')->size(480.0, 300.0)->slice('Alpha', 3)->slice('Beta', 5)->slice('Gamma', 2)->build(), $edges],
+            [Chart::donut()->title('Title')->size(720.0, 420.0)->slice('Alpha', 3)->slice('Beta', 5)->slice('Gamma', 2)->build(), $edges],
+            [Chart::strip()->title('Title')->segment(12, 'A')->segment(3, 'B')->build(), $edges],
+            [Chart::activity()->title('Title')->series('A', array_combine(array_map(static fn (int $day): string => 'Day '.$day, range(1, 84)), array_map(static fn (int $day): float => (float) ($day % 4), range(1, 84))))->build(), $edges],
+            [Chart::activity()->strip()->title('Title')->series('A', ['a' => 1, 'b' => 2, 'c' => 3])->build(), $edges],
+            [Chart::gauge(60.0)->title('Title')->series('A', 60.0)->series('B', 30.0)->build(), new Insets(12.0, 26.0, 13.0, 26.0)],
+        ];
+
+        foreach ($models as [$model, $padding]) {
+            foreach ([TitlePosition::Top, TitlePosition::Bottom, false] as $title) {
+                foreach ([LegendPosition::Auto, LegendPosition::Top, LegendPosition::Bottom, LegendPosition::Right, false] as $legend) {
+                    foreach ([true, false] as $axes) {
+                        self::assertSame(
+                            self::renderWithLayout($model, new ChartLayout($title, $legend, $axes)),
+                            self::renderWithLayout($model, new ChartLayout($title, $legend, $axes, null, $padding)),
+                            $model::class.' '.var_export($title, true).' '.var_export($legend, true).' '.var_export($axes, true),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[Test]
+    public function namesThePaddingWhenItLeavesTooLittleRoom(): void
+    {
+        $model = Chart::bar()->series('A', ['Q1' => 1])->size(320.0, 240.0)->build();
+
+        try {
+            self::renderWithLayout($model, new ChartLayout(padding: Insets::all(100.0)));
+            self::fail('Expected a sizing error.');
+        } catch (InvalidArgumentException $exception) {
+            self::assertStringEndsWith('reduce the number of series, or reduce its padding.', $exception->getMessage());
+        }
+
+        $this->expectExceptionMessage('The radar chart is too small for its legend and axes. Increase its size or reduce its series, or reduce its padding.');
+        self::renderWithLayout(Chart::radar()->series('A', ['a' => 1, 'b' => 2, 'c' => 3])->build(), new ChartLayout(padding: Insets::all(170.0)));
+    }
+
+    #[Test]
+    public function ignoresALegendPositionTheFamilyHasNoPlaceFor(): void
+    {
+        $models = [
+            Chart::bar()->series('A', ['Q1' => 1, 'Q2' => 2])->series('B', ['Q1' => 2, 'Q2' => 1])->build(),
+            Chart::radar()->series('A', ['a' => 1, 'b' => 2, 'c' => 3])->series('B', ['a' => 2, 'b' => 1, 'c' => 3])->build(),
+            Chart::strip()->segment(1, 'A')->segment(2, 'B')->build(),
+            Chart::gauge(60.0)->series('B', 30.0)->build(),
+            Chart::activity()->series('A', ['a' => 1, 'b' => 2])->build(),
+        ];
+
+        foreach ($models as $model) {
+            self::assertSame(self::renderWithLayout($model, new ChartLayout()), self::renderWithLayout($model, new ChartLayout(legend: LegendPosition::Right)), $model::class);
+        }
+    }
+
+    #[Test]
+    public function placesThePieLegendWhereTheLayoutAsks(): void
+    {
+        $labels = static function (string $svg): array {
+            preg_match_all('/<text x="([\d.]+)" y="([\d.]+)"[^>]*class="atelier-chart__pie-label"/', $svg, $match);
+
+            return [array_map(floatval(...), $match[1]), array_map(floatval(...), $match[2])];
+        };
+        $center = static function (string $svg): array {
+            self::assertSame(1, preg_match('/d="M ([\d.]+) ([\d.]+) L/', $svg, $match));
+
+            return [(float) $match[1], (float) $match[2]];
+        };
+        $narrow = Chart::pie()->size(360.0, 320.0)->slice('Alpha', 1)->slice('Beta', 2)->slice('Gamma', 3)->build();
+        $wide = Chart::pie()->size(720.0, 420.0)->slice('Alpha', 1)->slice('Beta', 2)->slice('Gamma', 3)->build();
+
+        $right = self::renderWithLayout($narrow, new ChartLayout(legend: LegendPosition::Right));
+        [$xs] = $labels($right);
+        self::assertGreaterThan($center($right)[0], min($xs), 'a column right of the disc');
+        self::assertMatchesRegularExpression('/<text x="33[0-4](\.\d+)?" y="[\d.]+"[^>]*class="atelier-chart__pie-value"/', $right, 'the values end at the right padding');
+
+        $under = self::renderWithLayout($wide, new ChartLayout(legend: LegendPosition::Bottom));
+        self::assertGreaterThan($center($under)[1], min($labels($under)[1]), 'rows under the disc');
+
+        $above = self::renderWithLayout($wide, new ChartLayout(legend: LegendPosition::Top));
+        self::assertLessThan($center($above)[1], max($labels($above)[1]), 'rows above the disc');
+        self::assertSame(self::renderWithLayout($wide, new ChartLayout()), self::renderWithLayout($wide, new ChartLayout(legend: LegendPosition::Right)));
+    }
+
+    #[Test]
+    public function placesTheStripLegendAboveTheStrip(): void
+    {
+        $model = Chart::strip()->title('Uptime')->segment(1, 'Up')->segment(2, 'Down')->build();
+        $svg = self::renderWithLayout($model, new ChartLayout(legend: LegendPosition::Top));
+
+        self::assertSame(1, preg_match('/<rect x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__strip-segment"/', $svg, $segment));
+        self::assertSame(1, preg_match('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__strip-legend-label"/', $svg, $label));
+        self::assertSame(1, preg_match('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__title"/', $svg, $title));
+        self::assertLessThan((float) $segment[1] - 10.0, (float) $label[1]);
+        self::assertGreaterThan((float) $title[1] + 10.0, (float) $label[1] - 8.0);
     }
 
     #[Test]
@@ -960,6 +1225,144 @@ final class SvgRendererTest extends TestCase
         $hiddenByLayout = self::renderWithLayout(Chart::strip()->segment(1, 'A')->build(), new ChartLayout(legend: false));
 
         self::assertSame($withoutLegend, $hiddenByLayout);
+    }
+
+    #[Test]
+    public function thinsTheCategoryLabelsOfALongSeriesSoTheyNoLongerOverlap(): void
+    {
+        $values = [];
+        foreach (range(0, 23) as $month) {
+            $values[(new \DateTimeImmutable('2025-01-01'))->modify('+'.$month.' months')->format('M Y')] = $month + 1;
+        }
+        $svg = self::renderWithLayout(Chart::line()->series('Visits', $values)->size(720.0, 420.0)->build(), new ChartLayout());
+
+        preg_match_all('/<text x="([\d.]+)"[^>]*class="atelier-chart__category-label">([^<]+)</', $svg, $labels);
+        self::assertSame(['Jan 2025', 'Apr 2025', 'Jul 2025', 'Oct 2025', 'Jan 2026', 'Apr 2026', 'Jul 2026', 'Oct 2026'], $labels[2]);
+        foreach (array_keys($labels[1]) as $index) {
+            if (0 < $index) {
+                // 0.6 em a character at 11 px: a wider estimate than the one that picks the step.
+                self::assertGreaterThan(6.6 * 8, (float) $labels[1][$index] - (float) $labels[1][$index - 1]);
+            }
+        }
+        self::assertStringContainsString('Feb 2025 2', $svg, 'a hidden label stays in the data summary');
+    }
+
+    #[Test]
+    public function drawsEveryCategoryLabelThatFits(): void
+    {
+        $values = array_combine(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], range(1, 12));
+        $model = Chart::bar()->series('A', $values)->size(720.0, 420.0)->build();
+
+        self::assertSame(12, substr_count(self::renderWithLayout($model, new ChartLayout()), 'class="atelier-chart__category-label"'));
+    }
+
+    #[Test]
+    public function drawsTheCategoryLabelsTheKeysAskFor(): void
+    {
+        $values = [];
+        foreach (range(0, 11) as $month) {
+            $values[(new \DateTimeImmutable('2026-01-01'))->modify('+'.$month.' months')->format('M Y')] = $month + 1;
+        }
+        $model = Chart::bar()->series('A', $values)->size(480.0, 300.0)->build();
+        $labels = static function (ChartLayout $layout) use ($model): array {
+            preg_match_all('/class="atelier-chart__category-label">([^<]*)</', self::renderWithLayout($model, $layout), $match);
+
+            return $match[1];
+        };
+
+        self::assertCount(6, $labels(new ChartLayout()), 'auto halves twelve long labels at 480 px');
+        self::assertCount(12, $labels(new ChartLayout(keys: Keys::all())));
+        self::assertSame(['Jan 2026', 'Apr 2026', 'Jul 2026', 'Oct 2026'], $labels(new ChartLayout(keys: Keys::every(3))));
+        self::assertSame(['2026'], $labels(new ChartLayout(keys: Keys::using(static fn (string $key): ?string => str_starts_with($key, 'Jan') ? substr($key, 4) : null))));
+    }
+
+    #[Test]
+    public function writesNoTextForAnEmptyLabel(): void
+    {
+        $model = Chart::bar()->series('A', ['Q1' => 1, 'Q2' => 2, 'Q3' => 3])->build();
+        $svg = self::renderWithLayout($model, new ChartLayout(keys: Keys::using(static fn (string $key): string => 'Q2' === $key ? $key : '')));
+
+        self::assertSame(1, substr_count($svg, 'class="atelier-chart__category-label"'));
+        self::assertStringNotContainsString('></text>', $svg);
+        self::assertStringNotContainsString('"></text', $svg);
+    }
+
+    #[Test]
+    public function keepsAHiddenCategoryInTheDataAttributesOfItsMarks(): void
+    {
+        $model = Chart::bar()->series('A', ['Q1' => 1, 'Q2' => 2])->build();
+        $svg = (new SvgRenderer(options: new SvgRenderOptions(classes: true, dataAttributes: true), layout: new ChartLayout(keys: Keys::every(2))))->render($model, Theme::default());
+
+        self::assertStringNotContainsString('category-label">Q2', $svg);
+        self::assertStringContainsString('data-category="Q2"', $svg);
+        self::assertStringContainsString('Q2 2', $svg, 'and in the data summary');
+    }
+
+    #[Test]
+    public function appliesTheKeysToEveryCategoryAxis(): void
+    {
+        $values = array_combine(array_map(static fn (int $day): string => 'Day '.$day, range(1, 12)), range(1, 12));
+        $models = [
+            Chart::stackedBar()->vertical()->series('A', $values)->series('B', $values)->build(),
+            Chart::stackedBar()->horizontal()->series('A', $values)->series('B', $values)->build(),
+            Chart::divergingBar()->series('A', $values)->series('B', $values)->build(),
+            Chart::divergingBar()->horizontal()->series('A', $values)->series('B', $values)->build(),
+            Chart::area()->series('A', $values)->build(),
+        ];
+
+        foreach ($models as $model) {
+            self::assertSame(4, substr_count(self::renderWithLayout($model, new ChartLayout(keys: Keys::every(3))), 'class="atelier-chart__category-label"'), $model::class);
+        }
+    }
+
+    #[Test]
+    public function thinsTheRowsOfAHorizontalBarChartByTheirHeight(): void
+    {
+        $values = array_combine(array_map(static fn (int $day): string => 'D'.$day, range(1, 30)), range(1, 30));
+        $svg = self::renderWithLayout(Chart::stackedBar()->horizontal()->series('A', $values)->series('B', $values)->size(480.0, 300.0)->build(), new ChartLayout());
+
+        preg_match_all('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__category-label"/', $svg, $rows);
+        self::assertCount(10, $rows[1]);
+        self::assertGreaterThanOrEqual(14.0, (float) $rows[1][1] - (float) $rows[1][0]);
+    }
+
+    #[Test]
+    public function appliesTheKeysToTheActivityPeriods(): void
+    {
+        $values = [];
+        for ($day = 0; $day < 84; ++$day) {
+            $values[(new \DateTimeImmutable('2026-01-05'))->modify('+'.$day.' days')->format('M j')] = $day % 4;
+        }
+        $model = Chart::activity()->series('Work', $values)->size(720.0, 300.0)->build();
+        $periods = static function (ChartLayout $layout) use ($model): array {
+            preg_match_all('/class="atelier-chart__activity-period">([^<]*)</', self::renderWithLayout($model, $layout), $match);
+
+            return $match[1];
+        };
+
+        self::assertSame(['Jan 5', 'Jan 19', 'Feb 2', 'Feb 16', 'Mar 2', 'Mar 16'], $periods(new ChartLayout()), 'auto keeps the calendar step');
+        self::assertCount(12, $periods(new ChartLayout(keys: Keys::all())));
+        self::assertSame(['Jan 5', 'Feb 2', 'Mar 2'], $periods(new ChartLayout(keys: Keys::every(4))));
+        self::assertSame(['Feb', 'Mar'], $periods(new ChartLayout(keys: Keys::using(static fn (string $key, int $column): ?string => 0 < $column && 0 === $column % 4 ? substr($key, 0, 3) : null))));
+    }
+
+    #[Test]
+    public function ignoresTheKeysWhereTheFamilyHasNoCategoryAxis(): void
+    {
+        $models = [
+            Chart::pie()->slice('A', 1)->slice('B', 2)->build(),
+            Chart::radar()->series('A', ['a' => 1, 'b' => 2, 'c' => 3])->build(),
+            Chart::strip()->segment(1, 'A')->segment(2, 'B')->build(),
+            Chart::gauge(60.0)->series('B', 30.0)->build(),
+            Chart::scatter()->series('A', [['x' => 1, 'y' => 2], ['x' => 3, 'y' => 4]])->build(),
+            Chart::sparkline([1.0, 3.0, 2.0])->build(),
+            Chart::activity()->strip()->series('A', ['a' => 1, 'b' => 2, 'c' => 3])->build(),
+        ];
+        $hidden = new ChartLayout(keys: Keys::using(static fn (): ?string => null));
+
+        foreach ($models as $model) {
+            self::assertSame(self::renderWithLayout($model, new ChartLayout()), self::renderWithLayout($model, $hidden), $model::class);
+        }
     }
 
     private static function renderWithLayout(ChartModel $model, ChartLayout $layout): string

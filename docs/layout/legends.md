@@ -39,7 +39,8 @@ Pie and donut charts always render one legend item per slice. Each item contains
 slice label and its calculated percentage.
 
 On canvases at least 520 pixels wide, the legend appears beside the chart. On narrower
-canvases, it moves below the chart and uses two columns. This placement is automatic.
+canvases, it moves below the chart and uses two columns. The `legend` option of the
+layout overrides this choice; see [Position](#position).
 
 ## Space
 
@@ -50,14 +51,33 @@ number of entries cannot fit the requested dimensions, rendering throws a packag
 
 Strip charts show one legend entry per distinct label and resolved color pair.
 
+## Position
+
+The `legend` option of the [layout](overview.md#layout) places the legend. Each family
+reads the positions it has room for and keeps its own place for the others.
+
+| Value | Bar, line, area, radar, stacked, diverging, scatter, bubble, gauge | Pie, donut | Strip | Activity calendar |
+|---|---|---|---|---|
+| `'auto'` | band under the title | column beside a wide chart, rows under a narrow one | rows under the strip | intensity scale under the grid |
+| `'top'` | band under the title | rows above the disc | rows above the strip | intensity scale above the grid |
+| `'bottom'` | band under the plot and its scale row | rows under the disc | rows under the strip | intensity scale under the grid |
+| `'right'` | as `'auto'` | column on the right, at any width | as `'auto'` | as `'auto'` |
+
+```php
+echo Chart::render($model, layout: ['legend' => 'bottom']);
+```
+
+A bottom legend sits above a bottom title. A pie column forced on a narrow canvas ends its
+percentages at the right padding, and rejects a label that does not fit before them.
+
 ## Hide a legend
 
 Render with `layout: ['legend' => false]` to leave the legend out of any family; the plot
-takes its room. See [Parts to draw](overview.md#parts-to-draw).
+takes its room. On an activity calendar, this hides the intensity scale.
 
 ```php
 echo Chart::render($model, layout: ['legend' => false]);
 ```
 
 The strip builder's `withoutLegend()` does the same for strips. It is deprecated in favor
-of the layout. Placement stays automatic; there is no legend position setting yet.
+of the layout.
