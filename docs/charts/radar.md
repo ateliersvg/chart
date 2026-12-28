@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Radar chart in PHP'
 title: Radar charts
 description: Compare multivariate profiles across shared non-negative axes.
 order: 40

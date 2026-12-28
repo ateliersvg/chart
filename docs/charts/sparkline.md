@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Sparkline chart in PHP'
 title: Sparklines
 description: Render a compact trend from an ordered numeric series.
 order: 120

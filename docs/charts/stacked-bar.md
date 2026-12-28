@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Stacked bar chart in PHP'
 title: Stacked bar charts
 description: Compare totals and their composition across categories.
 order: 90

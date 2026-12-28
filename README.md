@@ -1,9 +1,8 @@
 <h1 align="center">
-  <img src=".github/atelier-chart.svg"
-       alt="Atelier Chart">
+  <img src=".github/atelier-chart.svg" alt="Atelier Chart">
 </h1>
 
-<p align="center">Accessible SVG charts for PHP, with typed models, layout, and themes.</p>
+<p align="center">Create accessible SVG charts in PHP.</p>
 
 <p align="center">
   <img alt="PHP Version" src="https://img.shields.io/badge/PHP-8.3%2B-48c5ff?labelColor=14141c">
@@ -11,34 +10,21 @@
   <img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/ateliersvg/chart/CI.yml?branch=main&label=Tests&labelColor=14141c&color=48c5ff">
   <img alt="PHPUnit" src="https://img.shields.io/badge/PHPUnit-12-48c5ff?labelColor=14141c">
   <img alt="PHPStan" src="https://img.shields.io/badge/PHPStan-max-48c5ff?labelColor=14141c">
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-48c5ff?labelColor=14141c"></a>
+  <img alt="License" src="https://img.shields.io/badge/License-MIT-48c5ff?labelColor=14141c">
 </p>
-
-Compare categories, show change, or display proportions with fourteen chart families.
-Builders turn your values into immutable models; the renderer produces SVG with accessible
-titles and data descriptions.
 
 ```php
 use Atelier\Chart\Chart;
 
-echo Chart::render(Chart::bar()
-    ->series('Revenue', ['Q1' => 18, 'Q2' => 27, 'Q3' => 24, 'Q4' => 35])
-    ->build());
+$model = Chart::bar()
+    ->series('Revenue', ['Q1' => 18, 'Q2' => 32, 'Q3' => 24])
+    ->build();
+
+echo Chart::render($model);
 ```
 
-Examples from the catalogue: grouped bars and line charts.
-
-<p align="center">
-  <img src="docs/images/bar.svg" width="240" alt="Quarterly revenue compared with grouped bars">
-  <img src="docs/images/line.svg" width="240" alt="Multiple series displayed as line charts">
-</p>
-
-Atelier Layout calculates the plot geometry and Atelier SVG supplies the output document.
-Rendering runs in PHP without JavaScript, a browser, or an external binary. Each SVG contains
-one chart; its viewBox lets it scale to the space available.
-
-**[Catalogue](#catalogue) · [Themes](#themes) · [SVG output](#svg-output) ·
-[Errors](#error-handling) · [Gallery](#gallery) · [Documentation](#documentation)**
+**[Chart types](#chart-types) · [Scales](#scales) · [Themes](#themes) ·
+[SVG output](#svg-output) · [Layout](#layout) · [Examples](#examples)**
 
 ## Installation
 
@@ -46,35 +32,9 @@ one chart; its viewBox lets it scale to the space available.
 composer require atelier/chart
 ```
 
-Requires PHP 8.3+ and the `atelier/layout` and `atelier/svg` packages.
-Composer installs the package dependencies.
+Requires PHP 8.3 or later. Composer installs `atelier/layout` and `atelier/svg`.
 
-## Quick start
-
-```php
-<?php
-
-declare(strict_types=1);
-
-use Atelier\Chart\Chart;
-
-require __DIR__.'/vendor/autoload.php';
-
-$model = Chart::bar()
-    ->title('Quarterly revenue')
-    ->description('Revenue by quarter for 2025 and 2026, in millions.')
-    ->series('2025', ['Q1' => 18, 'Q2' => 32, 'Q3' => 24, 'Q4' => 42])
-    ->series('2026', ['Q1' => 26, 'Q2' => 24, 'Q3' => 38, 'Q4' => 35])
-    ->build();
-
-echo Chart::render($model);
-```
-
-`build()` validates the data and returns an immutable model. `Chart::render()` returns its SVG
-markup. The following snippets reuse this model, its imports, and the autoloader.
-See [Getting started](docs/getting-started.md) for saving the result and choosing a chart family.
-
-## Catalogue
+## Chart types
 
 <table>
   <tr>
@@ -131,9 +91,43 @@ See [Getting started](docs/getting-started.md) for saving the result and choosin
   </tr>
 </table>
 
+## Scales
+
+Pass a PHP array of labels and values to `series()`. Set the same range on each
+chart to compare completion rates across teams.
+
+```php
+$line = Chart::line()
+    ->domain(0, 100)
+    ->series('Design', ['Mon' => 42, 'Tue' => 68])
+    ->build();
+
+echo Chart::render($line);
+```
+
+For scatter and bubble charts, set each axis independently with `xDomain()` and
+`yDomain()`. See [Scales](docs/layout/scales.md).
+
 ## Themes
 
-Pass a theme when rendering, without rebuilding the model:
+Compare three themes on the same [grouped bar chart](docs/getting-started.md#render-a-chart).
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/theme-default.svg" width="220" alt="Blue and violet bars on a black background"><br>
+      <code>Theme::default()</code>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/theme-warm.svg" width="220" alt="Terracotta and teal bars on a cream background"><br>
+      <code>Theme::warm()</code>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/theme-mono.svg" width="220" alt="Grouped bars in two shades of gray on white"><br>
+      <code>Theme::mono()</code>
+    </td>
+  </tr>
+</table>
 
 ```php
 use Atelier\Chart\Theme\Theme;
@@ -141,15 +135,45 @@ use Atelier\Chart\Theme\Theme;
 echo Chart::render($model, Theme::warm());
 ```
 
-The presets are `default`, `alto`, `dark`, `mono`, and `warm`. A theme owns the palette,
-background, text, axes, and grid colours. Derive one with `with()` or supply a custom theme;
-see [Themes](docs/themes/overview.md).
+### Palettes
+
+Start with a preset and override the colors you need.
+Series use the palette in order.
+
+```php
+$report = Theme::warm()
+    ->with(
+        backgroundColor: '#ffffff',
+        gridColor: '#e2e8f0',
+        palette: ['#475569', '#0f766e'],
+    );
+
+echo Chart::render($model, $report);
+```
+
+### Series colors
+
+An explicit color on a series takes priority over its palette entry. Use it
+to keep a series recognizable when its position changes.
+
+```php
+$trend = Chart::line()
+    ->series('Revenue', ['Jan' => 18, 'Feb' => 27, 'Mar' => 24], '#0f766e')
+    ->build();
+
+echo Chart::render($trend, $report);
+```
+
+See [all five presets](docs/themes/presets.md), including `Theme::alto()` and
+`Theme::dark()`, and [custom themes](docs/themes/custom-themes.md) for fonts, axes and labels.
 
 ## SVG output
 
 `Chart::renderDocument($model)` returns an Atelier SVG document for further composition.
-The default output includes accessibility information; CSS classes and data attributes are
-optional:
+Each SVG includes `role="img"`, a title and a text summary of the plotted values.
+Use `description()` to add context. See [Getting started](docs/getting-started.md#render-a-chart).
+
+To target chart elements from CSS or JavaScript, enable classes and data attributes.
 
 ```php
 use Atelier\Chart\Renderer\Svg\SvgRenderOptions;
@@ -160,69 +184,50 @@ echo Chart::render($model, options: new SvgRenderOptions(
 ));
 ```
 
-Enable these options when a stylesheet or script needs to address chart elements.
-They also apply to `Chart::renderDocument()` and `SvgRenderer`.
+The same options apply to `Chart::renderDocument()` and `SvgRenderer`.
 
-Leave out the title, the legend, the axes, or the activity key with `layout`; the plot
-takes the room they free:
+### Layout
+
+On `main`, use `layout` to hide the title, legend or axes. Version 0.7.0 uses the default layout.
 
 ```php
 echo Chart::render($model, layout: ['legend' => false, 'axes' => false]);
 ```
 
-## Error handling
+## Examples
 
-Invalid or incompatible input throws `Atelier\Chart\Exception\InvalidArgumentException`.
-All package exceptions implement `Atelier\Chart\Exception\ExceptionInterface`.
-Required series counts, category order, and accepted value ranges depend on the chart family.
-
-See [Handle invalid input](docs/getting-started.md#handle-invalid-input) for a complete example
-and [numeric precision](docs/getting-started.md#format-displayed-values) when working with large
-integers or very small values.
-
-## Gallery
-
-From a repository checkout with dependencies installed:
+Run the gallery from a checkout with the dependencies installed.
 
 ```bash
 php examples/generate.php
 ```
 
-Writes `examples/output/index.html` with examples of the chart families and themes.
+Open `examples/output/index.html` to compare chart types and themes.
 
 ## Documentation
 
-- [Getting started](docs/getting-started.md): build, render, and save a first chart.
-- [Chart types](docs/charts/): choose a family and explore illustrated variants.
-- [Series](docs/series/overview.md): organize categories, points, and composition data.
-- [Layout](docs/layout/overview.md): control chart dimensions, axes, labels, and legends.
-- [Scales](docs/layout/scales.md): understand default domains and set consistent scales across charts.
-- [Labels](docs/layout/labels.md): format displayed values.
-- [Themes](docs/themes/overview.md): use a preset or define the visual roles.
+- [Build and save a chart](docs/getting-started.md)
+- [Browse chart types](docs/charts/)
+- [Organize data series](docs/series/overview.md)
+- [Place axes, labels and legends](docs/layout/overview.md)
+- [Set the scales](docs/layout/scales.md)
+- [Format values](docs/layout/labels.md)
+- [Customize a theme](docs/themes/overview.md)
 
-Read the complete guides and generated illustrations in [docs/](docs/).
+[Full documentation](https://ateliersvg.com/chart/)
 
 ## Contributing
 
-Contributions are welcome. Visit the [project on GitHub](https://github.com/ateliersvg/chart)
-to [report a bug](https://github.com/ateliersvg/chart/issues/new),
-[suggest a feature](https://github.com/ateliersvg/chart/issues/new), or
-[open a pull request](https://github.com/ateliersvg/chart/pulls).
+[Report a bug or suggest a feature](https://github.com/ateliersvg/chart/issues/new)
+or [open a pull request](https://github.com/ateliersvg/chart/pulls).
 
-Before submitting code, run:
+Run the checks before submitting a change.
 
 ```bash
 composer qa
-composer coverage
 ```
 
-Changes to public behaviour need tests and a documentation update.
-Keep line coverage at 95% or higher. Coverage reporting requires PCOV or Xdebug.
-
-## Support
-
-Bug reports, security disclosures, and contribution guidelines are collected at
-[ateliersvg.com/support](https://ateliersvg.com/support/).
+Please add tests for your changes and update the documentation where needed.
 
 ## License
 

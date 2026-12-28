@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Bar chart in PHP'
 title: Bar charts
 description: Compare values across categories with grouped SVG bars.
 order: 10

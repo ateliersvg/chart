@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Pie chart in PHP'
 title: Pie charts
 description: Show how positive values divide a whole into proportional SVG slices.
 order: 50
