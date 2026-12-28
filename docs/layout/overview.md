@@ -46,7 +46,7 @@ $document = Chart::renderDocument($model);
 4. The theme resolves background, text, grid, axis, and series colors.
 5. The SVG renderer creates the document and semantic attributes.
 
-The same model, size, and theme always produce the same SVG.
+The same model, layout and theme produce the same SVG.
 
 ## Configurable behavior
 
@@ -61,6 +61,8 @@ The builders expose the decisions that belong to the chart semantics:
 
 ## Layout
 
+Use `size`, `values` and `orientation` to override the canvas size, value labels and bar direction at render time.
+
 The layout arranges a chart on its canvas: the parts drawn, where the title and legend sit,
 which category labels show, and the room kept at the edges. The same model renders for a
 dashboard, a report, or a phone without being rebuilt. Set `layout` in the chart options,
@@ -71,14 +73,19 @@ or pass it by name to `Chart::render()` or `Chart::renderDocument()`, as an arra
 use Atelier\Chart\Layout\ChartLayout;
 use Atelier\Chart\Layout\Keys;
 use Atelier\Chart\Layout\LegendPosition;
+use Atelier\Chart\Model\BarOrientation;
 use Atelier\Layout\Geometry\Insets;
+use Atelier\Layout\Geometry\Size;
 
 echo Chart::render($model, ['layout' => ['title' => false, 'axes' => false]]);
 echo Chart::render($model, layout: ['legend' => 'bottom', 'keys' => 3, 'padding' => [8, 16]]);
+echo Chart::render($model, layout: ['size' => [360, 280], 'values' => false, 'orientation' => 'horizontal']);
 echo Chart::render($model, layout: new ChartLayout(
     legend: LegendPosition::Bottom,
     keys: Keys::every(3),
     padding: new Insets(8, 16, 8, 16),
+    size: new Size(360, 280),
+    orientation: BarOrientation::Horizontal,
 ));
 ```
 
@@ -89,11 +96,21 @@ echo Chart::render($model, layout: new ChartLayout(
 | `axes` | `true`, `false` | `true` | tick labels, grid lines, axis names, radar levels, and gauge bounds |
 | `keys` | `'auto'`, `'all'`, a step, a closure | `'auto'` | the category labels drawn; see [Labels](labels.md#category-labels) |
 | `padding` | a number, or a list of 1 to 4 numbers | none | the room between the canvas edge and the chart |
+| `values` | `true`, `false` | the model's | the value labels of bar, line, area, stacked, and diverging charts; see [Labels](labels.md#value-labels) |
+| `size` | `[width, height]` | the model's | the canvas, for every family; see [Sizing](sizing.md#size-at-render-time) |
+| `orientation` | `'horizontal'`, `'vertical'` | the model's | the direction of bar, stacked, and diverging charts |
 
 `true` stands for `'top'` and `'auto'`. In the object form, `title` takes a `TitlePosition`,
-`legend` a `LegendPosition`, `keys` a `Keys`, and `padding` an `Insets` of atelier/layout;
-`false` reads back as `null`. The array form takes these objects too:
-`['keys' => Keys::every(3), 'padding' => Insets::all(8)]`.
+`legend` a `LegendPosition`, `keys` a `Keys`, `padding` an `Insets` and `size` a `Size` of
+atelier/layout, and `orientation` a `BarOrientation`; `false` reads back as `null`. The
+array form takes these objects too: `['keys' => Keys::every(3), 'padding' => Insets::all(8)]`.
+
+`values`, `size`, and `orientation` left unset keep what the model says: its `showValues()`,
+its `size()`, its `horizontal()` or `vertical()`. Set, they override it when the chart
+renders, and a value equal to the model's renders exactly as none. `orientation` turns a
+bar chart horizontal: categories on the left, the bars of each category one under the
+other, the value scale along the bottom. It sets either direction of stacked and diverging
+charts. Line and area charts, and the families without bars, ignore it.
 
 Category labels and the zero baseline stay: they identify the marks. Every chart family
 cuts its canvas into the same bands: the title, one band per legend row, the scales, and
@@ -135,15 +152,18 @@ as they cross the family edges today. A full bubble on a side of the domain can 
 it.
 
 One layout serves charts of every family. An option a family has no part for is ignored:
-`keys` on a pie, `'right'` on a bar chart. An unknown option, a value of the wrong type, an
-unknown position, an empty or negative padding or one of more than 4 values, or a step
-under 1 throws a package `InvalidArgumentException` naming the option.
+`keys` on a pie, `'right'` on a bar chart, `values` on a radar or a pie, `orientation` on a
+line chart. An unknown option, a value of the wrong type, an unknown position, an empty or
+negative padding or one of more than 4 values, a step under 1, a size that is not two
+positive numbers, or an unknown orientation throws a package `InvalidArgumentException`
+naming the option.
 
 ## Automatic behavior
 
 Tick intervals, zero baselines, mark positions, and label alignment are computed from the
-model, its size, and the layout. The edges, band order, legend place, and category labels
-follow the layout options above; the rest has no public setter.
+model, its size, and the layout. The edges, band order, legend place, category labels,
+value labels, size, and bar direction follow the layout options above; the rest has no
+public setter.
 
 Continue with [Scales](scales.md), [Legends](legends.md), [Labels](labels.md), and
 [Sizing](sizing.md) for the behavior of each part.

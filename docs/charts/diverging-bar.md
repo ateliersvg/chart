@@ -111,6 +111,7 @@ echo Chart::render($model);
 - A diverging chart requires exactly two series and at least one positive magnitude.
 - Both series must use the same unique, non-empty categories in the same order.
 - Values must be non-negative. In a horizontal chart, the first series renders to the right and the second to the left. In a vertical chart, they render above and below zero.
+- Charts are vertical unless built with `horizontal()`. The `orientation` option of the [layout](../layout/overview.md#layout) sets either direction at render time.
 - `showValues()` displays the second series with negative labels to reflect its rendered direction.
 - `series()` accepts an optional color for each series.
 - `size()` accepts dimensions of at least 320 by 240 pixels. The default is 720 by 420.

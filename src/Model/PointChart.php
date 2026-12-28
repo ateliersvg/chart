@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Atelier\Chart\Model;
 
 use Atelier\Chart\Exception\InvalidArgumentException;
-use Atelier\Chart\Internal\Input;
+use Atelier\Chart\Internal\MinimumSize;
 use Atelier\Chart\Scale\Domain;
 
 final readonly class PointChart implements ChartModel
@@ -45,7 +45,7 @@ final readonly class PointChart implements ChartModel
         if (null !== $yLabel && '' === trim($yLabel)) {
             throw new InvalidArgumentException('The vertical axis label must not be empty when provided.');
         }
-        Input::dimensions($chartWidth, $chartHeight, 320.0, 240.0, 'Point charts');
+        MinimumSize::check(self::class, $chartWidth, $chartHeight);
     }
 
     public function width(): float

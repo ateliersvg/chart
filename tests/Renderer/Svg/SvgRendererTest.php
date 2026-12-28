@@ -6,6 +6,7 @@ namespace Atelier\Chart\Tests\Renderer\Svg;
 
 use Atelier\Chart\Chart;
 use Atelier\Chart\Exception\InvalidArgumentException;
+use Atelier\Chart\Internal\MinimumSize;
 use Atelier\Chart\Layout\ChartLayout;
 use Atelier\Chart\Layout\FrameBuilder;
 use Atelier\Chart\Layout\Keys;
@@ -13,6 +14,7 @@ use Atelier\Chart\Layout\LegendPosition;
 use Atelier\Chart\Layout\TitlePosition;
 use Atelier\Chart\Model\ActivityCell;
 use Atelier\Chart\Model\ActivityChart;
+use Atelier\Chart\Model\BarOrientation;
 use Atelier\Chart\Model\CartesianChart;
 use Atelier\Chart\Model\ChartKind;
 use Atelier\Chart\Model\ChartModel;
@@ -33,6 +35,7 @@ use Atelier\Chart\Renderer\Svg\SvgRenderOptions;
 use Atelier\Chart\Scale\LinearScale;
 use Atelier\Chart\Theme\Theme;
 use Atelier\Layout\Geometry\Insets;
+use Atelier\Layout\Geometry\Size;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -57,6 +60,7 @@ use PHPUnit\Framework\TestCase;
 #[UsesClass(ChartLayout::class)]
 #[UsesClass(FrameBuilder::class)]
 #[UsesClass(Keys::class)]
+#[UsesClass(MinimumSize::class)]
 final class SvgRendererTest extends TestCase
 {
     #[Test]
@@ -1362,6 +1366,249 @@ final class SvgRendererTest extends TestCase
 
         foreach ($models as $model) {
             self::assertSame(self::renderWithLayout($model, new ChartLayout()), self::renderWithLayout($model, $hidden), $model::class);
+        }
+    }
+
+    #[Test]
+    public function drawsTheValueLabelsTheLayoutAsksFor(): void
+    {
+        $values = ['Q1' => 30, 'Q2' => 45, 'Q3' => 38];
+        $pairs = [
+            [Chart::bar()->showValues(false)->series('A', $values), Chart::bar()->series('A', $values)],
+            [Chart::line()->series('A', $values)->series('B', $values), Chart::line()->showValues()->series('A', $values)->series('B', $values)],
+            [Chart::area()->series('A', $values), Chart::area()->showValues()->series('A', $values)],
+            [Chart::stackedBar()->series('A', $values)->series('B', ['Q1' => 2, 'Q2' => 40, 'Q3' => 9]), Chart::stackedBar()->showValues()->series('A', $values)->series('B', ['Q1' => 2, 'Q2' => 40, 'Q3' => 9])],
+            [Chart::stackedBar()->horizontal()->series('A', $values)->series('B', ['Q1' => 2, 'Q2' => 40, 'Q3' => 9]), Chart::stackedBar()->horizontal()->showValues()->series('A', $values)->series('B', ['Q1' => 2, 'Q2' => 40, 'Q3' => 9])],
+            [Chart::divergingBar()->series('A', $values)->series('B', $values), Chart::divergingBar()->showValues()->series('A', $values)->series('B', $values)],
+            [Chart::divergingBar()->horizontal()->series('A', $values)->series('B', $values), Chart::divergingBar()->horizontal()->showValues()->series('A', $values)->series('B', $values)],
+        ];
+
+        foreach ($pairs as [$without, $with]) {
+            $without = $without->build();
+            $with = $with->build();
+            $class = $with::class;
+
+            self::assertSame(self::renderWithLayout($with, new ChartLayout()), self::renderWithLayout($without, new ChartLayout(values: true)), $class);
+            self::assertSame(self::renderWithLayout($without, new ChartLayout()), self::renderWithLayout($with, new ChartLayout(values: false)), $class);
+        }
+
+        // The stacked thresholds still apply: a 2 unit segment is too thin to hold its label.
+        $stacked = self::renderWithLayout($pairs[3][0]->build(), new ChartLayout(values: true));
+        self::assertSame(5, substr_count($stacked, 'class="atelier-chart__stacked-value"'));
+    }
+
+    #[Test]
+    public function keepsTheRadarValueLabelsOfItsModel(): void
+    {
+        $values = ['a' => 1, 'b' => 2, 'c' => 3];
+
+        foreach ([Chart::radar()->series('A', $values)->build(), Chart::radar()->showValues()->series('A', $values)->build()] as $model) {
+            self::assertSame(self::renderWithLayout($model, new ChartLayout()), self::renderWithLayout($model, new ChartLayout(values: !$model->showValues)));
+        }
+    }
+
+    #[Test]
+    public function rendersALayoutSizeAsABuilderSize(): void
+    {
+        $values = ['Q1' => 3, 'Q2' => 5];
+        $activity = array_combine(array_map(static fn (int $day): string => 'Day '.$day, range(1, 28)), array_map(static fn (int $day): float => (float) ($day % 4), range(1, 28)));
+        $builders = [
+            static fn (): object => Chart::bar()->series('A', $values)->series('B', $values),
+            static fn (): object => Chart::radar()->series('A', ['a' => 1, 'b' => 2, 'c' => 3]),
+            static fn (): object => Chart::stackedBar()->horizontal()->series('A', $values),
+            static fn (): object => Chart::divergingBar()->series('A', $values)->series('B', $values),
+            static fn (): object => Chart::scatter()->series('A', [['x' => 1, 'y' => 2], ['x' => 3, 'y' => 4]]),
+            static fn (): object => Chart::pie()->slice('A', 1)->slice('B', 2),
+            static fn (): object => Chart::gauge(60.0)->series('B', 30.0),
+            static fn (): object => Chart::sparkline([1.0, 3.0, 2.0]),
+            static fn (): object => Chart::activity()->series('A', $activity),
+            static fn (): object => Chart::activity()->strip()->series('A', $activity),
+            static fn (): object => Chart::strip()->segment(1, 'A')->segment(2, 'B'),
+        ];
+
+        foreach ($builders as $builder) {
+            foreach ([[480.0, 320.0], [900.0, 600.0]] as [$width, $height]) {
+                $sized = $builder()->size($width, $height)->build();
+                self::assertInstanceOf(ChartModel::class, $sized);
+                $model = $builder()->build();
+                self::assertInstanceOf(ChartModel::class, $model);
+
+                self::assertSame(
+                    self::renderWithLayout($sized, new ChartLayout()),
+                    self::renderWithLayout($model, new ChartLayout(size: new Size($width, $height))),
+                    $model::class,
+                );
+            }
+        }
+    }
+
+    #[Test]
+    public function rejectsALayoutSizeAsTheBuilderRejectsIt(): void
+    {
+        $values = ['Q1' => 3, 'Q2' => 5];
+        $builders = [
+            static fn (): object => Chart::bar()->series('A', $values),
+            static fn (): object => Chart::stackedBar()->series('A', $values),
+            static fn (): object => Chart::divergingBar()->series('A', $values)->series('B', $values),
+            static fn (): object => Chart::bubble()->series('A', [['x' => 1, 'y' => 2, 'size' => 3]]),
+            static fn (): object => Chart::donut()->slice('A', 1)->slice('B', 2),
+            static fn (): object => Chart::gauge(60.0),
+            static fn (): object => Chart::sparkline([1.0, 3.0, 2.0]),
+            static fn (): object => Chart::activity()->series('A', $values),
+            static fn (): object => Chart::strip()->segment(1, 'A'),
+        ];
+
+        foreach ($builders as $builder) {
+            $model = $builder()->build();
+            self::assertInstanceOf(ChartModel::class, $model);
+
+            try {
+                $builder()->size(60.0, 20.0)->build();
+                self::fail('Expected the builder to reject the size.');
+            } catch (InvalidArgumentException $expected) {
+            }
+
+            try {
+                self::renderWithLayout($model, new ChartLayout(size: new Size(60.0, 20.0)));
+                self::fail('Expected the renderer to reject the size.');
+            } catch (InvalidArgumentException $exception) {
+                self::assertSame($expected->getMessage(), $exception->getMessage(), $model::class);
+            }
+        }
+    }
+
+    #[Test]
+    public function turnsStackedAndDivergingBarsAsTheBuilderTurnsThem(): void
+    {
+        $values = ['Q1' => 3, 'Q2' => 5, 'Q3' => 4];
+        $pairs = [
+            [Chart::stackedBar()->series('A', $values)->series('B', $values), Chart::stackedBar()->horizontal()->series('A', $values)->series('B', $values)],
+            [Chart::stackedBar()->showValues()->series('A', $values)->series('B', $values), Chart::stackedBar()->showValues()->horizontal()->series('A', $values)->series('B', $values)],
+            [Chart::divergingBar()->showValues()->series('A', $values)->series('B', $values), Chart::divergingBar()->showValues()->horizontal()->series('A', $values)->series('B', $values)],
+        ];
+
+        foreach ($pairs as [$vertical, $horizontal]) {
+            $vertical = $vertical->build();
+            $horizontal = $horizontal->build();
+
+            self::assertSame(self::renderWithLayout($horizontal, new ChartLayout()), self::renderWithLayout($vertical, new ChartLayout(orientation: BarOrientation::Horizontal)), $vertical::class);
+            self::assertSame(self::renderWithLayout($vertical, new ChartLayout()), self::renderWithLayout($horizontal, new ChartLayout(orientation: BarOrientation::Vertical)), $vertical::class);
+        }
+    }
+
+    #[Test]
+    public function turnsGroupedBarsAQuarter(): void
+    {
+        $model = Chart::bar()
+            ->series('2025', ['Q1' => 120, 'Q2' => 180, 'Q3' => 150, 'Q4' => 210])
+            ->series('2026', ['Q1' => 140, 'Q2' => 170, 'Q3' => 190, 'Q4' => 240])
+            ->size(720.0, 320.0)
+            ->build();
+        $svg = (new SvgRenderer(options: new SvgRenderOptions(classes: true, dataAttributes: true), layout: new ChartLayout(orientation: BarOrientation::Horizontal)))->render($model, Theme::default());
+        $frame = (new FrameBuilder())->horizontalBar(720.0, 320.0, 1);
+
+        preg_match_all('/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"[^>]*class="atelier-chart__bar" data-series="([^"]+)" data-category="([^"]+)"/', $svg, $bars, PREG_SET_ORDER);
+        self::assertCount(8, $bars);
+        foreach ($bars as [, $x, $y, $width, $height]) {
+            self::assertEqualsWithDelta($frame->plot->x, (float) $x, 0.01, 'Every bar starts on the zero baseline.');
+            self::assertSame($bars[0][4], $height, 'Every bar has the same thickness.');
+        }
+        // The bars of a category sit one under the other, in series order, in its row.
+        self::assertSame(['2025', 'Q1'], [$bars[0][5], $bars[0][6]]);
+        self::assertSame(['2026', 'Q1'], [$bars[4][5], $bars[4][6]]);
+        self::assertGreaterThan((float) $bars[0][2] + (float) $bars[0][4], (float) $bars[4][2]);
+        self::assertLessThan((float) $bars[1][2], (float) $bars[4][2]);
+        // Widths follow the values.
+        self::assertEqualsWithDelta(240.0 / 120.0, (float) $bars[7][3] / (float) $bars[0][3], 0.01);
+
+        // Categories on the left, ending before the plot, centered on their row.
+        preg_match_all('/<text x="([\d.]+)" y="([\d.]+)"[^>]*class="atelier-chart__category-label">([^<]+)</', $svg, $labels, PREG_SET_ORDER);
+        self::assertSame(['Q1', 'Q2', 'Q3', 'Q4'], array_column($labels, 3));
+        self::assertLessThan($frame->plot->x, (float) $labels[0][1]);
+        self::assertStringContainsString('text-anchor="end"', $svg);
+
+        // The value scale along the bottom.
+        preg_match_all('/<text x="[\d.]+" y="([\d.]+)"[^>]*class="atelier-chart__tick-label"/', $svg, $ticks);
+        self::assertNotEmpty($ticks[1]);
+        self::assertSame([(string) $frame->categoryBaseline], array_values(array_unique($ticks[1])));
+
+        // Each value label just past the end of its bar.
+        preg_match_all('/<text x="([\d.]+)" y="[\d.]+"[^>]*class="atelier-chart__value-label">([^<]+)</', $svg, $values, PREG_SET_ORDER);
+        self::assertSame(['120', '180', '150', '210', '140', '170', '190', '240'], array_column($values, 2));
+        foreach ($values as $index => [, $x]) {
+            self::assertEqualsWithDelta((float) $bars[$index][1] + (float) $bars[$index][3] + 8.0, (float) $x, 0.01);
+        }
+    }
+
+    #[Test]
+    public function keepsTheValueLabelOfAHorizontalBarInsideThePlot(): void
+    {
+        $model = Chart::bar()->series('Net', ['A' => 32, 'B' => -18, 'C' => -4])->size(720.0, 320.0)->build();
+        $svg = self::renderWithLayout($model, new ChartLayout(orientation: BarOrientation::Horizontal));
+        $theme = Theme::default();
+
+        preg_match_all('/<rect x="([\d.]+)" y="[\d.]+" width="([\d.]+)"[^>]*class="atelier-chart__bar"/', $svg, $bars, PREG_SET_ORDER);
+        preg_match_all('/<text x="([\d.]+)" y="[\d.]+" fill="([^"]+)"[^>]*text-anchor="(start|end)" class="atelier-chart__value-label">([^<]+)</', $svg, $labels, PREG_SET_ORDER);
+        self::assertSame(['32', '-18', '-4'], array_column($labels, 4));
+
+        // A positive label past the end; a negative one before its start when it fits there.
+        self::assertSame([(string) ((float) $bars[0][1] + (float) $bars[0][2] + 8.0), $theme->textColor, 'start'], [$labels[0][1], $labels[0][2], $labels[0][3]]);
+        self::assertSame([(string) ((float) $bars[2][1] - 8.0), $theme->textColor, 'end'], [$labels[2][1], $labels[2][2], $labels[2][3]]);
+        // -18 reaches near the left of the plot: its label goes inside the end of the bar.
+        self::assertSame([(string) ((float) $bars[1][1] + 8.0), $theme->backgroundColor, 'start'], [$labels[1][1], $labels[1][2], $labels[1][3]]);
+    }
+
+    #[Test]
+    public function thinsTheRowsOfHorizontalGroupedBars(): void
+    {
+        $values = array_combine(array_map(static fn (int $day): string => 'D'.$day, range(1, 30)), range(1, 30));
+        $model = Chart::bar()->series('A', $values)->showValues(false)->size(480.0, 300.0)->build();
+
+        self::assertSame(10, substr_count(self::renderWithLayout($model, new ChartLayout(orientation: BarOrientation::Horizontal)), 'class="atelier-chart__category-label"'));
+        self::assertSame(3, substr_count(self::renderWithLayout($model, new ChartLayout(keys: Keys::every(10), orientation: BarOrientation::Horizontal)), 'class="atelier-chart__category-label"'));
+    }
+
+    #[Test]
+    public function rendersALayoutEqualToTheModelAsNoLayout(): void
+    {
+        $values = ['Q1' => 3, 'Q2' => -5];
+        $models = [
+            [Chart::bar()->series('A', $values)->build(), true, BarOrientation::Vertical],
+            [Chart::line()->series('A', $values)->build(), false, BarOrientation::Vertical],
+            [Chart::stackedBar()->horizontal()->showValues()->series('A', ['Q1' => 3, 'Q2' => 5])->build(), true, BarOrientation::Horizontal],
+            [Chart::divergingBar()->horizontal()->series('A', ['Q1' => 3, 'Q2' => 5])->series('B', ['Q1' => 3, 'Q2' => 5])->build(), false, BarOrientation::Horizontal],
+        ];
+
+        foreach ($models as [$model, $values, $orientation]) {
+            self::assertSame(
+                self::renderWithLayout($model, new ChartLayout()),
+                self::renderWithLayout($model, new ChartLayout(values: $values, size: new Size($model->width(), $model->height()), orientation: $orientation)),
+                $model::class,
+            );
+        }
+    }
+
+    #[Test]
+    public function ignoresTheValuesAndOrientationWhereTheFamilyHasNoSuchPart(): void
+    {
+        $values = ['Q1' => 3, 'Q2' => 5, 'Q3' => 4];
+        $turned = new ChartLayout(orientation: BarOrientation::Horizontal);
+        foreach ([Chart::line()->series('A', $values)->build(), Chart::area()->series('A', $values)->build()] as $model) {
+            self::assertSame(self::renderWithLayout($model, new ChartLayout()), self::renderWithLayout($model, $turned), $model->kind->name);
+        }
+
+        $models = [
+            Chart::radar()->series('A', $values)->build(),
+            Chart::pie()->slice('A', 1)->slice('B', 2)->build(),
+            Chart::scatter()->series('A', [['x' => 1, 'y' => 2], ['x' => 3, 'y' => 4]])->build(),
+            Chart::gauge(60.0)->build(),
+            Chart::sparkline([1.0, 3.0, 2.0])->build(),
+            Chart::strip()->segment(1, 'A')->segment(2, 'B')->build(),
+            Chart::activity()->series('A', $values)->build(),
+        ];
+
+        foreach ($models as $model) {
+            self::assertSame(self::renderWithLayout($model, new ChartLayout()), self::renderWithLayout($model, new ChartLayout(values: true, orientation: BarOrientation::Horizontal)), $model::class);
         }
     }
 

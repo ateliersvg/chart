@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Atelier\Chart\Model;
 
 use Atelier\Chart\Exception\InvalidArgumentException;
-use Atelier\Chart\Internal\Input;
+use Atelier\Chart\Internal\MinimumSize;
 
 final readonly class ActivityChart implements ChartModel
 {
@@ -43,7 +43,7 @@ final readonly class ActivityChart implements ChartModel
         if (null !== $summary && '' === trim($summary)) {
             throw new InvalidArgumentException('Activity chart summary must not be empty when provided.');
         }
-        Input::dimensions($chartWidth, $chartHeight, 240.0, 180.0, 'Activity charts');
+        MinimumSize::check(self::class, $chartWidth, $chartHeight);
     }
 
     public function width(): float

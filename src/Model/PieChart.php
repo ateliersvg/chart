@@ -6,6 +6,7 @@ namespace Atelier\Chart\Model;
 
 use Atelier\Chart\Exception\InvalidArgumentException;
 use Atelier\Chart\Internal\Input;
+use Atelier\Chart\Internal\MinimumSize;
 
 final readonly class PieChart implements ChartModel
 {
@@ -40,7 +41,7 @@ final readonly class PieChart implements ChartModel
         if (null !== $chartDescription && '' === trim($chartDescription)) {
             throw new InvalidArgumentException('Pie chart description must not be empty when provided.');
         }
-        Input::dimensions($chartWidth, $chartHeight, 280.0, 240.0, 'Pie charts');
+        MinimumSize::check(self::class, $chartWidth, $chartHeight);
         Input::finiteSum(array_map(static fn (Slice $slice): float => $slice->value, $slices), 'Pie slices');
     }
 

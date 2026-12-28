@@ -112,7 +112,7 @@ echo Chart::render($model);
 - `series()` accepts a name, category-value pairs, and an optional color.
 - The first series defines the categories. Every later series must use the same categories in the same order.
 - Values must be non-negative. Use a diverging bar chart for paired magnitudes on opposite sides of zero.
-- Use `horizontal()` or `vertical()` to choose the orientation.
+- Use `horizontal()` or `vertical()` to choose the orientation. The `orientation` option of the [layout](../layout/overview.md#layout) overrides it at render time.
 - `showValues()` adds labels only when a rendered segment has enough room.
 - `size()` accepts dimensions of at least 240 by 180 pixels. The default is 720 by 420.
 
