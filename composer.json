@@ -25,7 +25,7 @@
     "minimum-stability": "stable",
     "require": {
         "php": ">=8.3",
-        "atelier/layout": "^0.7",
+        "atelier/layout": "^0.7 || ^0.8",
         "atelier/svg": "^1.0"
     },
     "require-dev": {
