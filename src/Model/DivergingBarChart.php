@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Atelier\Chart\Model;
 
 use Atelier\Chart\Exception\InvalidArgumentException;
-use Atelier\Chart\Internal\Input;
+use Atelier\Chart\Internal\MinimumSize;
 
 final readonly class DivergingBarChart implements ChartModel
 {
@@ -54,7 +54,7 @@ final readonly class DivergingBarChart implements ChartModel
         if (null !== $chartDescription && '' === trim($chartDescription)) {
             throw new InvalidArgumentException('Diverging bar description must not be empty when provided.');
         }
-        Input::dimensions($chartWidth, $chartHeight, 320.0, 240.0, 'Diverging bar charts');
+        MinimumSize::check(self::class, $chartWidth, $chartHeight);
     }
 
     public function width(): float

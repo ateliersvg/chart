@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Atelier\Chart\Model;
 
 use Atelier\Chart\Exception\InvalidArgumentException;
-use Atelier\Chart\Internal\Input;
+use Atelier\Chart\Internal\MinimumSize;
 
 final readonly class Gauge implements ChartModel
 {
@@ -57,7 +57,7 @@ final readonly class Gauge implements ChartModel
         if (null !== $chartDescription && '' === trim($chartDescription)) {
             throw new InvalidArgumentException('Gauge description must not be empty when provided.');
         }
-        Input::dimensions($chartWidth, $chartHeight, 240.0, 160.0, 'Gauges');
+        MinimumSize::check(self::class, $chartWidth, $chartHeight);
     }
 
     public function width(): float

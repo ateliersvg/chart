@@ -189,7 +189,7 @@ The same options apply to `Chart::renderDocument()` and `SvgRenderer`.
 ### Layout
 
 On `main`, use `layout` to position or hide the title and legend, hide the axes,
-and adjust padding. Set `keys` to display every third category label.
+and adjust padding. Set `keys` to 3 to display every third category label.
 
 ```php
 echo Chart::render($model, layout: [
@@ -197,6 +197,17 @@ echo Chart::render($model, layout: [
     'legend' => false,
     'keys' => 3,
     'padding' => 8,
+]);
+```
+
+You can also change the canvas size, hide value labels or
+[draw horizontal bars](docs/charts/bar.md#horizontal-bars) without rebuilding the model.
+
+```php
+echo Chart::render($model, layout: [
+    'size' => [480, 320],
+    'values' => false,
+    'orientation' => 'horizontal',
 ]);
 ```
 

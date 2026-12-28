@@ -27,6 +27,25 @@ $model = Chart::bar()
     ->build();
 ```
 
+## Size at render time
+
+The `size` option of the [layout](overview.md#layout) replaces the size of the model when
+the chart renders, for every family. The same model can render wide in a report and
+compact on a phone:
+
+```php
+use Atelier\Chart\Layout\ChartLayout;
+use Atelier\Layout\Geometry\Size;
+
+echo Chart::render($model, layout: ['size' => [360, 280]]);
+echo Chart::render($model, layout: new ChartLayout(size: new Size(360, 280)));
+```
+
+The array form takes the width and the height, two positive numbers; the object form, a
+`Size` of atelier/layout. A layout size goes through the same minimums as a builder size
+and throws the same `InvalidArgumentException` when it is under them. A layout size equal
+to the model's renders exactly as no layout size.
+
 ## SVG dimensions
 
 The root SVG receives explicit `width` and `height` attributes plus a matching
@@ -58,10 +77,11 @@ character widths, so check the result with the fonts used by your application.
 ## Automatic layout
 
 The renderer reserves fixed regions for the title, plot, category labels, and optional
-legend. Horizontal stacked and diverging bars use additional space for category labels.
+legend. Horizontal bars, stacked bars, and diverging bars use additional space for category
+labels.
 
-Pie and donut charts change layout at 520 pixels: wide charts place the legend beside
-the plot, while narrower charts place it below, unless the layout sets the legend
+Pie and donut charts change layout at 520 pixels of width, the layout size when one is
+set: wide charts place the legend beside the plot, while narrower charts place it below, unless the layout sets the legend
 position. Sparklines hide their endpoint labels below 48 pixels high.
 
 The `padding` option of the [layout](overview.md#layout) sets the outer margins.

@@ -6,6 +6,7 @@ namespace Atelier\Chart\Model;
 
 use Atelier\Chart\Exception\InvalidArgumentException;
 use Atelier\Chart\Internal\Input;
+use Atelier\Chart\Internal\MinimumSize;
 
 final readonly class StripChart implements ChartModel
 {
@@ -27,7 +28,7 @@ final readonly class StripChart implements ChartModel
         if (null !== $chartDescription && '' === trim($chartDescription)) {
             throw new InvalidArgumentException('Strip chart descriptions must not be empty when provided.');
         }
-        Input::dimensions($chartWidth, $chartHeight, 320.0, 160.0, 'Strip charts');
+        MinimumSize::check(self::class, $chartWidth, $chartHeight);
         $this->totalWeight();
     }
 

@@ -7,6 +7,7 @@ namespace Atelier\Chart\Renderer\Svg;
 use Atelier\Chart\Accessibility\DataSummary;
 use Atelier\Chart\Model\ChartModel;
 use Atelier\Chart\Theme\Theme;
+use Atelier\Layout\Geometry\Size;
 use Atelier\Svg\Document;
 use Atelier\Svg\Element\Builder;
 use Atelier\Svg\Element\Descriptive\DescElement;
@@ -15,11 +16,16 @@ use Atelier\Svg\Element\Structural\GroupElement;
 
 final class SvgDocumentFactory
 {
-    public function create(ChartModel $chart, Theme $theme, SvgRenderOptions $options = new SvgRenderOptions()): Builder
+    /**
+     * Opens the document of a chart, at the size of the chart or at $size when given.
+     */
+    public function create(ChartModel $chart, Theme $theme, SvgRenderOptions $options = new SvgRenderOptions(), ?Size $size = null): Builder
     {
+        $width = $size->width ?? $chart->width();
+        $height = $size->height ?? $chart->height();
         $builder = new Builder();
-        $builder->svg(round($chart->width(), 2), round($chart->height(), 2));
-        $builder->attr('viewBox', sprintf('0 0 %s %s', $this->format($chart->width()), $this->format($chart->height())));
+        $builder->svg(round($width, 2), round($height, 2));
+        $builder->attr('viewBox', sprintf('0 0 %s %s', $this->format($width), $this->format($height)));
         $builder->attr('font-family', $theme->fontFamily);
         if ($options->classes) {
             $builder->attr('class', 'atelier-chart');
@@ -40,7 +46,7 @@ final class SvgDocumentFactory
         $description->setContent(implode(' ', array_filter([$chart->description(), DataSummary::for($chart)])));
         $root->appendChild($description);
 
-        $builder->rect(0.0, 0.0, round($chart->width(), 2), round($chart->height(), 2), 0.0);
+        $builder->rect(0.0, 0.0, round($width, 2), round($height, 2), 0.0);
         $builder->attr('fill', $theme->backgroundColor);
         if ($options->classes) {
             $builder->attr('class', 'atelier-chart__background');

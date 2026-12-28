@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Atelier\Chart\Layout;
 
 use Atelier\Chart\Exception\InvalidArgumentException;
+use Atelier\Chart\Model\BarOrientation;
 use Atelier\Layout\Geometry\Insets;
+use Atelier\Layout\Geometry\Size;
 
 /**
  * How a chart is arranged on its canvas: the parts drawn, where they sit, and the room kept
@@ -24,6 +26,12 @@ use Atelier\Layout\Geometry\Insets;
  * - `keys`: which category labels are drawn, and their text.
  * - `padding`: the room between the canvas edge and the chart, on each side. Scale columns
  *   and rows sit inside it. Null keeps the edges of each family.
+ * - `values`: the value labels of bar, line, area, stacked and diverging charts. Null keeps
+ *   the chart's own setting.
+ * - `size`: the width and height of the canvas, for every family. Null keeps the chart's
+ *   own size.
+ * - `orientation`: the direction of bar, stacked and diverging charts. Null keeps the
+ *   chart's own orientation.
  *
  * A hidden part gives its room back to the plot.
  *
@@ -33,11 +41,14 @@ use Atelier\Layout\Geometry\Insets;
  *     axes?: bool,
  *     keys?: Keys|'auto'|'all'|int|\Closure(string, int): ?string,
  *     padding?: Insets|int|float|list<int|float>,
+ *     values?: bool,
+ *     size?: Size|array{int|float, int|float},
+ *     orientation?: BarOrientation|'horizontal'|'vertical',
  * }
  */
 final readonly class ChartLayout
 {
-    private const array OPTIONS = ['title', 'legend', 'axes', 'keys', 'padding'];
+    private const array OPTIONS = ['title', 'legend', 'axes', 'keys', 'padding', 'values', 'size', 'orientation'];
 
     public ?TitlePosition $title;
 
@@ -51,6 +62,9 @@ final readonly class ChartLayout
         public bool $axes = true,
         ?Keys $keys = null,
         public ?Insets $padding = null,
+        public ?bool $values = null,
+        public ?Size $size = null,
+        public ?BarOrientation $orientation = null,
     ) {
         $this->title = \is_bool($title) ? ($title ? TitlePosition::Top : null) : $title;
         $this->legend = \is_bool($legend) ? ($legend ? LegendPosition::Auto : null) : $legend;
@@ -72,6 +86,10 @@ final readonly class ChartLayout
         if (!\is_bool($axes)) {
             throw new InvalidArgumentException('The chart layout option "axes" must be a boolean.');
         }
+        $values = $layout['values'] ?? null;
+        if (\array_key_exists('values', $layout) && !\is_bool($values)) {
+            throw new InvalidArgumentException(\sprintf('The chart layout option "values" must be a boolean, %s given.', self::describe($values)));
+        }
 
         return new self(
             self::title($layout['title'] ?? true),
@@ -79,6 +97,9 @@ final readonly class ChartLayout
             $axes,
             \array_key_exists('keys', $layout) ? self::keys($layout['keys']) : null,
             \array_key_exists('padding', $layout) ? self::padding($layout['padding']) : null,
+            $values,
+            \array_key_exists('size', $layout) ? self::size($layout['size']) : null,
+            \array_key_exists('orientation', $layout) ? self::orientation($layout['orientation']) : null,
         );
     }
 
@@ -164,6 +185,44 @@ final readonly class ChartLayout
         };
 
         return new Insets($top, $right, $bottom, $left);
+    }
+
+    /**
+     * Reads a Size, or a list of two positive numbers: the width, then the height.
+     */
+    private static function size(mixed $size): Size
+    {
+        if ($size instanceof Size) {
+            return $size;
+        }
+        if (!\is_array($size) || !array_is_list($size) || 2 !== \count($size)) {
+            throw new InvalidArgumentException(\sprintf('The chart layout option "size" must be a list of two numbers, the width and the height, or a %s.', Size::class));
+        }
+
+        $sides = [];
+        foreach ($size as $value) {
+            if ((!\is_int($value) && !\is_float($value)) || !is_finite((float) $value)) {
+                throw new InvalidArgumentException(\sprintf('The chart layout option "size" must hold numbers, %s given.', self::describe($value)));
+            }
+            if (0.0 >= $value) {
+                throw new InvalidArgumentException(\sprintf('The chart layout option "size" must hold positive numbers, %s given.', $value));
+            }
+            $sides[] = (float) $value;
+        }
+
+        return new Size($sides[0], $sides[1]);
+    }
+
+    private static function orientation(mixed $orientation): BarOrientation
+    {
+        if ($orientation instanceof BarOrientation) {
+            return $orientation;
+        }
+        if (\is_string($orientation) && null !== $value = BarOrientation::tryFrom($orientation)) {
+            return $value;
+        }
+
+        throw new InvalidArgumentException(\sprintf('The chart layout option "orientation" must be "horizontal", "vertical" or a %s, %s given.', BarOrientation::class, self::describe($orientation)));
     }
 
     private static function describe(mixed $value): string

@@ -19,6 +19,18 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
   raised to hold it; a padding equal to a family's edges renders as none. Hiding the legend
   of an activity calendar hides its intensity key. An option a family has no part for is
   ignored.
+- `ChartLayout` options `values`, `size` and `orientation` override the model's
+  `showValues()`, `size()` and `horizontal()`/`vertical()` when the chart renders; unset,
+  they keep the model's value, and a value equal to it renders as unset. `values` applies to
+  bar, line, area, stacked and diverging charts, with the stacked size thresholds kept.
+  `size` takes `[width, height]` or a `Size`, for every family, and throws the message of a
+  builder size under the family minimum. `orientation` takes `'horizontal'`, `'vertical'`
+  or a `BarOrientation`: stacked and diverging charts take either direction, and a bar
+  chart renders horizontal grouped bars, categories on the left, the value scale at the
+  bottom, each value label at the end of its bar or inside it when the plot ends first.
+  Line, area and the other families ignore `orientation`; radar ignores `values`.
+- `SvgDocumentFactory::create()` takes an optional `Size` that replaces the size of the
+  chart on the document.
 
 ### Changed
 

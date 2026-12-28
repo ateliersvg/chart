@@ -9,7 +9,9 @@ use Atelier\Chart\Layout\ChartLayout;
 use Atelier\Chart\Layout\Keys;
 use Atelier\Chart\Layout\LegendPosition;
 use Atelier\Chart\Layout\TitlePosition;
+use Atelier\Chart\Model\BarOrientation;
 use Atelier\Layout\Geometry\Insets;
+use Atelier\Layout\Geometry\Size;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -30,6 +32,9 @@ final class ChartLayoutTest extends TestCase
         self::assertTrue($layout->axes);
         self::assertEquals(Keys::auto(), $layout->keys);
         self::assertNull($layout->padding);
+        self::assertNull($layout->values);
+        self::assertNull($layout->size);
+        self::assertNull($layout->orientation);
         self::assertEquals($layout, ChartLayout::fromArray([]));
         self::assertEquals($layout, new ChartLayout(TitlePosition::Top, LegendPosition::Auto, true, Keys::auto()));
     }
@@ -73,22 +78,40 @@ final class ChartLayoutTest extends TestCase
     }
 
     #[Test]
+    public function readsTheValuesSizeAndOrientationFromAnArray(): void
+    {
+        $layout = ChartLayout::fromArray(['values' => false, 'size' => [480, 320.5], 'orientation' => 'horizontal']);
+
+        self::assertFalse($layout->values);
+        self::assertEquals(new Size(480.0, 320.5), $layout->size);
+        self::assertSame(BarOrientation::Horizontal, $layout->orientation);
+        self::assertTrue(ChartLayout::fromArray(['values' => true])->values);
+        self::assertSame(BarOrientation::Vertical, ChartLayout::fromArray(['orientation' => 'vertical'])->orientation);
+        self::assertEquals(new ChartLayout(values: false, size: new Size(480.0, 320.5), orientation: BarOrientation::Horizontal), $layout);
+    }
+
+    #[Test]
     public function takesTheOptionObjectsInAnArray(): void
     {
         $padding = new Insets(4.0, 8.0, 12.0, 16.0);
         $keys = Keys::every(2);
+        $size = new Size(360.0, 280.0);
         $layout = ChartLayout::fromArray([
             'title' => TitlePosition::Bottom,
             'legend' => LegendPosition::Right,
             'keys' => $keys,
             'padding' => $padding,
+            'size' => $size,
+            'orientation' => BarOrientation::Horizontal,
         ]);
 
         self::assertSame(TitlePosition::Bottom, $layout->title);
         self::assertSame(LegendPosition::Right, $layout->legend);
         self::assertSame($keys, $layout->keys);
         self::assertSame($padding, $layout->padding);
-        self::assertEquals(new ChartLayout(TitlePosition::Bottom, LegendPosition::Right, true, $keys, $padding), $layout);
+        self::assertSame($size, $layout->size);
+        self::assertSame(BarOrientation::Horizontal, $layout->orientation);
+        self::assertEquals(new ChartLayout(TitlePosition::Bottom, LegendPosition::Right, true, $keys, $padding, null, $size, BarOrientation::Horizontal), $layout);
     }
 
     /**
@@ -133,7 +156,7 @@ final class ChartLayoutTest extends TestCase
      */
     public static function invalidLayouts(): iterable
     {
-        yield 'unknown option' => [['legnd' => false], 'Unknown chart layout option "legnd". Use one of: title, legend, axes, keys, padding.'];
+        yield 'unknown option' => [['legnd' => false], 'Unknown chart layout option "legnd". Use one of: title, legend, axes, keys, padding, values, size, orientation.'];
         yield 'removed key option' => [['key' => false], 'Unknown chart layout option "key".'];
         yield 'title of another type' => [['title' => 'no'], 'The chart layout option "title" must be a boolean, "top", "bottom" or a Atelier\\Chart\\Layout\\TitlePosition, "no" given.'];
         yield 'title position of the legend' => [['title' => 'right'], 'The chart layout option "title"'];
@@ -151,5 +174,16 @@ final class ChartLayoutTest extends TestCase
         yield 'non-numeric padding' => [['padding' => [4, '8']], 'The chart layout option "padding" must hold numbers, "8" given.'];
         yield 'padding of another type' => [['padding' => 'wide'], 'The chart layout option "padding" must hold numbers, "wide" given.'];
         yield 'infinite padding' => [['padding' => INF], 'The chart layout option "padding" must hold numbers, float given.'];
+        yield 'values of another type' => [['values' => 'yes'], 'The chart layout option "values" must be a boolean, "yes" given.'];
+        yield 'values of null' => [['values' => null], 'The chart layout option "values" must be a boolean, null given.'];
+        yield 'size of one number' => [['size' => 480], 'The chart layout option "size" must be a list of two numbers, the width and the height, or a Atelier\\Layout\\Geometry\\Size.'];
+        yield 'size of three numbers' => [['size' => [480, 320, 1]], 'The chart layout option "size" must be a list of two numbers'];
+        yield 'size as a map' => [['size' => ['width' => 480, 'height' => 320]], 'The chart layout option "size" must be a list of two numbers'];
+        yield 'non-numeric size' => [['size' => [480, '320']], 'The chart layout option "size" must hold numbers, "320" given.'];
+        yield 'infinite size' => [['size' => [INF, 320]], 'The chart layout option "size" must hold numbers, float given.'];
+        yield 'size of zero' => [['size' => [480, 0]], 'The chart layout option "size" must hold positive numbers, 0 given.'];
+        yield 'negative size' => [['size' => [-480, 320]], 'The chart layout option "size" must hold positive numbers, -480 given.'];
+        yield 'unknown orientation' => [['orientation' => 'diagonal'], 'The chart layout option "orientation" must be "horizontal", "vertical" or a Atelier\\Chart\\Model\\BarOrientation, "diagonal" given.'];
+        yield 'orientation of another type' => [['orientation' => true], 'The chart layout option "orientation" must be "horizontal", "vertical" or a Atelier\\Chart\\Model\\BarOrientation, bool given.'];
     }
 }

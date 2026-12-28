@@ -7,6 +7,7 @@ namespace Atelier\Chart\Renderer\Svg;
 use Atelier\Chart\Exception\InvalidArgumentException;
 use Atelier\Chart\Formatter\CompactValueFormatter;
 use Atelier\Chart\Formatter\ValueFormatterInterface;
+use Atelier\Chart\Internal\MinimumSize;
 use Atelier\Chart\Internal\Number;
 use Atelier\Chart\Layout\ChartLayout;
 use Atelier\Chart\Layout\FrameBuilder;
@@ -95,6 +96,12 @@ final readonly class SvgRenderer implements RendererInterface
     /** The least room between two category labels side by side. */
     private const float CATEGORY_LABEL_GAP = 8.0;
 
+    /** The estimated width of one character of a value label, as the legends measure theirs. */
+    private const float VALUE_CHARACTER_WIDTH = 6.5;
+
+    /** The gap between the end of a horizontal bar and its value label. */
+    private const float VALUE_LABEL_GAP = 8.0;
+
     /** The height a category label takes in the left column of a horizontal bar chart. */
     private const float CATEGORY_LABEL_HEIGHT = 14.0;
 
@@ -123,7 +130,10 @@ final readonly class SvgRenderer implements RendererInterface
 
     public function renderToDocument(ChartModel $chart, Theme $theme): Document
     {
-        $builder = $this->documentFactory->create($chart, $theme, $this->options);
+        if (null !== $this->layout->size) {
+            MinimumSize::check($chart::class, $this->layout->size->width, $this->layout->size->height);
+        }
+        $builder = $this->documentFactory->create($chart, $theme, $this->options, $this->layout->size);
 
         if ($chart instanceof CartesianChart) {
             if (ChartKind::Radar === $chart->kind) {
@@ -188,9 +198,9 @@ final readonly class SvgRenderer implements RendererInterface
 
     private function renderCartesian(Builder $builder, CartesianChart $chart, Theme $theme): void
     {
-        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, (new FrameBuilder())->cartesianWidth($chart->width(), $this->layout)) : 0;
-        $frame = (new FrameBuilder())->cartesian($chart->width(), $chart->height(), $legendRows, $this->layout);
-        $scale = LinearScale::forValues($chart->values(), $frame->plot->bottom(), $frame->plot->y, domain: $chart->domain);
+        $orientation = $this->orientation($chart);
+        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, $this->barPlotWidth($this->width($chart), $orientation)) : 0;
+        $frame = $this->barFrame($chart, $orientation, $legendRows);
 
         $this->renderTitle($builder, $frame->plot->x, $frame->titleBaseline, $chart->title(), $theme);
 
@@ -198,6 +208,13 @@ final readonly class SvgRenderer implements RendererInterface
             $this->renderLegend($builder, $chart->series, $frame, $theme);
         }
 
+        if (BarOrientation::Horizontal === $orientation) {
+            $this->renderHorizontalBars($builder, $chart, $frame, $theme);
+
+            return;
+        }
+
+        $scale = LinearScale::forValues($chart->values(), $frame->plot->bottom(), $frame->plot->y, domain: $chart->domain);
         $this->renderAxes($builder, $chart, $frame, $scale, $theme);
 
         match ($chart->kind) {
@@ -319,7 +336,7 @@ final readonly class SvgRenderer implements RendererInterface
                     $value,
                 );
 
-                if ($chart->showValues) {
+                if ($this->showsValues($chart)) {
                     $this->addText(
                         $builder,
                         $x + $barWidth / 2.0,
@@ -385,7 +402,7 @@ final readonly class SvgRenderer implements RendererInterface
                     $value,
                 );
 
-                if ($chart->showValues) {
+                if ($this->showsValues($chart)) {
                     $this->addText(
                         $builder,
                         $x,
@@ -405,11 +422,11 @@ final readonly class SvgRenderer implements RendererInterface
     private function renderRadar(Builder $builder, CartesianChart $chart, Theme $theme): void
     {
         $frameBuilder = new FrameBuilder();
-        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, $frameBuilder->radialWidth($chart->width(), $this->layout)) : 0;
+        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, $frameBuilder->radialWidth($this->width($chart), $this->layout)) : 0;
         // The bottom labels reach past the plot by their gap and baseline shift, less the part
         // of the label ring kept inside, down to their descent.
         $overhang = self::RADAR_LABEL_GAP + 4.0 - self::RADAR_LABEL_INSET + FrameBuilder::LABEL_DESCENT;
-        $frame = $frameBuilder->radial($chart->width(), $chart->height(), $legendRows, $this->layout, $overhang);
+        $frame = $frameBuilder->radial($this->width($chart), $this->height($chart), $legendRows, $this->layout, $overhang);
         // The radar and its category labels fit the plot, centered in it.
         $centerX = $frame->plot->x + $frame->plot->width / 2.0;
         $centerY = $frame->plot->y + $frame->plot->height / 2.0;
@@ -539,7 +556,7 @@ final readonly class SvgRenderer implements RendererInterface
                     $value,
                 );
 
-                if ($chart->showValues) {
+                if ($this->showsValues($chart)) {
                     $this->addText(
                         $builder,
                         $x,
@@ -565,7 +582,7 @@ final readonly class SvgRenderer implements RendererInterface
         }
 
         $columnCount = (int) ceil(count($chart->cells) / 7);
-        $frame = (new FrameBuilder())->activityCalendar($chart->width(), $chart->height(), $this->layout);
+        $frame = (new FrameBuilder())->activityCalendar($this->width($chart), $this->height($chart), $this->layout);
         $plot = $frame->plot;
         $gap = self::ACTIVITY_CELL_GAP;
         $cellSize = min(
@@ -663,7 +680,7 @@ final readonly class SvgRenderer implements RendererInterface
         $lastCell = $chart->cells[array_key_last($chart->cells)];
         // The current label shares the title row: the row stays while either shows.
         $titleRow = null !== $this->layout->title || null !== $lastCell->label;
-        $frame = (new FrameBuilder())->radial($chart->width(), $chart->height(), 0, new ChartLayout(
+        $frame = (new FrameBuilder())->radial($this->width($chart), $this->height($chart), 0, new ChartLayout(
             title: $titleRow ? ($this->layout->title ?? TitlePosition::Top) : false,
             padding: $this->layout->padding,
         ), FrameBuilder::LABEL_DESCENT);
@@ -717,7 +734,7 @@ final readonly class SvgRenderer implements RendererInterface
 
     private function renderStrip(Builder $builder, StripChart $chart, Theme $theme): void
     {
-        $frame = (new FrameBuilder())->radial($chart->width(), $chart->height(), 0, $this->layout, FrameBuilder::LABEL_DESCENT);
+        $frame = (new FrameBuilder())->radial($this->width($chart), $this->height($chart), 0, $this->layout, FrameBuilder::LABEL_DESCENT);
         $left = $frame->plot->x;
         $plotWidth = $frame->plot->width;
         $showsLegend = $chart->showsLegend && null !== $this->layout->legend;
@@ -777,10 +794,9 @@ final readonly class SvgRenderer implements RendererInterface
 
     private function renderStackedBars(Builder $builder, StackedBarChart $chart, Theme $theme): void
     {
-        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, $this->barPlotWidth($chart->width(), $chart->orientation)) : 0;
-        $frame = BarOrientation::Horizontal === $chart->orientation
-            ? (new FrameBuilder())->horizontalBar($chart->width(), $chart->height(), $legendRows, $this->layout)
-            : (new FrameBuilder())->cartesian($chart->width(), $chart->height(), $legendRows, $this->layout);
+        $orientation = $this->orientation($chart);
+        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, $this->barPlotWidth($this->width($chart), $orientation)) : 0;
+        $frame = $this->barFrame($chart, $orientation, $legendRows);
 
         $this->renderTitle($builder, $frame->plot->x, $frame->titleBaseline, $chart->title(), $theme);
 
@@ -788,7 +804,7 @@ final readonly class SvgRenderer implements RendererInterface
             $this->renderLegend($builder, $chart->series, $frame, $theme);
         }
 
-        if (BarOrientation::Horizontal === $chart->orientation) {
+        if (BarOrientation::Horizontal === $orientation) {
             $this->renderHorizontalStackedBars($builder, $chart, $frame, $theme);
 
             return;
@@ -858,7 +874,7 @@ final readonly class SvgRenderer implements RendererInterface
                     $value,
                 );
 
-                if ($chart->showValues && $height >= 20.0) {
+                if ($this->showsValues($chart) && $height >= 20.0) {
                     $this->addText(
                         $builder,
                         $x + $barWidth / 2.0,
@@ -888,30 +904,7 @@ final readonly class SvgRenderer implements RendererInterface
         $barHeight = $bandHeight * 0.62;
         $step = $this->categoryRowStep($bandHeight);
 
-        foreach ($scale->ticks() as $tick) {
-            $x = $scale->map($tick);
-            $this->addLine(
-                $builder,
-                $x,
-                $frame->plot->y,
-                $x,
-                $frame->plot->bottom(),
-                abs($tick) < 1e-9 ? $theme->axisColor : $theme->gridColor,
-                abs($tick) < 1e-9 ? 1.25 : 1.0,
-                abs($tick) < 1e-9 ? 'atelier-chart__baseline' : 'atelier-chart__grid-line',
-            );
-            $this->addText(
-                $builder,
-                $x,
-                $frame->categoryBaseline,
-                $this->formatValue($tick),
-                $theme->mutedTextColor,
-                10.5,
-                'middle',
-                400,
-                'atelier-chart__tick-label',
-            );
-        }
+        $this->renderHorizontalValueScale($builder, $scale, $frame, $theme);
 
         foreach ($chart->categories as $categoryIndex => $category) {
             $y = $frame->plot->y + $categoryIndex * $bandHeight + ($bandHeight - $barHeight) / 2.0;
@@ -940,7 +933,7 @@ final readonly class SvgRenderer implements RendererInterface
                     $value,
                 );
 
-                if ($chart->showValues && $width >= 30.0) {
+                if ($this->showsValues($chart) && $width >= 30.0) {
                     $this->addText(
                         $builder,
                         $startX + $width / 2.0,
@@ -957,6 +950,120 @@ final readonly class SvgRenderer implements RendererInterface
         }
     }
 
+    /**
+     * Grouped bars turned a quarter: categories down the left, one row of bars per category,
+     * the value scale along the bottom, and each value label at the end of its bar.
+     */
+    private function renderHorizontalBars(
+        Builder $builder,
+        CartesianChart $chart,
+        PlotFrame $frame,
+        Theme $theme,
+    ): void {
+        $scale = LinearScale::forValues($chart->values(), $frame->plot->x, $frame->plot->right(), domain: $chart->domain);
+        $bandHeight = $frame->plot->height / count($chart->categories);
+        $groupHeight = $bandHeight * 0.72;
+        $gap = min(6.0, max(2.0, $bandHeight * 0.025));
+        $barHeight = max(1.0, ($groupHeight - $gap * (count($chart->series) - 1)) / count($chart->series));
+        $baseline = $scale->map(max($scale->domainMin, min($scale->domainMax, 0.0)));
+        $step = $this->categoryRowStep($bandHeight);
+
+        $this->renderHorizontalValueScale($builder, $scale, $frame, $theme);
+
+        foreach ($chart->categories as $index => $category) {
+            $this->addCategoryLabel($builder, $frame->plot->x - 12.0, $frame->plot->y + ($index + 0.5) * $bandHeight + 4.0, $category, $index, $step, 'end', $theme);
+        }
+
+        foreach ($chart->series as $seriesIndex => $series) {
+            $color = $series->color ?? $theme->colorAt($seriesIndex);
+
+            foreach ($series->values as $valueIndex => $value) {
+                $valueX = $scale->map($value);
+                $x = min($valueX, $baseline);
+                $y = $frame->plot->y
+                    + $valueIndex * $bandHeight
+                    + ($bandHeight - $groupHeight) / 2.0
+                    + $seriesIndex * ($barHeight + $gap);
+                $width = max(0.75, abs($valueX - $baseline));
+
+                $this->addRect(
+                    $builder,
+                    $x,
+                    $y,
+                    $width,
+                    $barHeight,
+                    $color,
+                    min(4.0, $barHeight / 4.0),
+                    'atelier-chart__bar',
+                    $series,
+                    $chart->categories[$valueIndex],
+                    $value,
+                );
+
+                if ($this->showsValues($chart)) {
+                    $this->addBarEndLabel($builder, $frame, $x, $width, $y + $barHeight / 2.0 + 4.0, $value, $theme);
+                }
+            }
+        }
+    }
+
+    /**
+     * The value label at the end of a horizontal bar, past it. When the plot ends before the
+     * label does and the bar can hold it, the label goes inside the end of the bar instead,
+     * so it never runs into the category column or past the plot.
+     */
+    private function addBarEndLabel(Builder $builder, PlotFrame $frame, float $x, float $width, float $baseline, float $value, Theme $theme): void
+    {
+        $label = $this->formatValue($value);
+        $labelWidth = self::VALUE_CHARACTER_WIDTH * mb_strlen($label) + self::VALUE_LABEL_GAP;
+        $positive = $value >= 0.0;
+        $end = $positive ? $x + $width : $x;
+        $room = $positive ? $frame->plot->right() - $end : $end - $frame->plot->x;
+        $inside = $labelWidth > $room && $width >= $labelWidth + self::VALUE_LABEL_GAP;
+        $forward = $positive !== $inside;
+
+        $this->addText(
+            $builder,
+            $forward ? $end + self::VALUE_LABEL_GAP : $end - self::VALUE_LABEL_GAP,
+            $baseline,
+            $label,
+            $inside ? $theme->backgroundColor : $theme->textColor,
+            10.5,
+            $forward ? 'start' : 'end',
+            600,
+            'atelier-chart__value-label',
+        );
+    }
+
+    /** The grid lines and tick labels of a value scale along the bottom of a horizontal bar chart. */
+    private function renderHorizontalValueScale(Builder $builder, LinearScale $scale, PlotFrame $frame, Theme $theme): void
+    {
+        foreach ($scale->ticks() as $tick) {
+            $x = $scale->map($tick);
+            $this->addLine(
+                $builder,
+                $x,
+                $frame->plot->y,
+                $x,
+                $frame->plot->bottom(),
+                abs($tick) < 1e-9 ? $theme->axisColor : $theme->gridColor,
+                abs($tick) < 1e-9 ? 1.25 : 1.0,
+                abs($tick) < 1e-9 ? 'atelier-chart__baseline' : 'atelier-chart__grid-line',
+            );
+            $this->addText(
+                $builder,
+                $x,
+                $frame->categoryBaseline,
+                $this->formatValue($tick),
+                $theme->mutedTextColor,
+                10.5,
+                'middle',
+                400,
+                'atelier-chart__tick-label',
+            );
+        }
+    }
+
     private function barPlotWidth(float $width, BarOrientation $orientation): float
     {
         return BarOrientation::Horizontal === $orientation
@@ -964,19 +1071,26 @@ final readonly class SvgRenderer implements RendererInterface
             : (new FrameBuilder())->cartesianWidth($width, $this->layout);
     }
 
+    /** The frame of a bar, line, area, stacked or diverging chart in its orientation. */
+    private function barFrame(CartesianChart|StackedBarChart|DivergingBarChart $chart, BarOrientation $orientation, int $legendRows): PlotFrame
+    {
+        return BarOrientation::Horizontal === $orientation
+            ? (new FrameBuilder())->horizontalBar($this->width($chart), $this->height($chart), $legendRows, $this->layout)
+            : (new FrameBuilder())->cartesian($this->width($chart), $this->height($chart), $legendRows, $this->layout);
+    }
+
     private function renderDivergingBars(Builder $builder, DivergingBarChart $chart, Theme $theme): void
     {
-        $legendRows = null !== $this->layout->legend ? $this->legendRows($chart->series, $this->barPlotWidth($chart->width(), $chart->orientation)) : 0;
-        $frame = BarOrientation::Horizontal === $chart->orientation
-            ? (new FrameBuilder())->horizontalBar($chart->width(), $chart->height(), $legendRows, $this->layout)
-            : (new FrameBuilder())->cartesian($chart->width(), $chart->height(), $legendRows, $this->layout);
+        $orientation = $this->orientation($chart);
+        $legendRows = null !== $this->layout->legend ? $this->legendRows($chart->series, $this->barPlotWidth($this->width($chart), $orientation)) : 0;
+        $frame = $this->barFrame($chart, $orientation, $legendRows);
 
         $this->renderTitle($builder, $frame->plot->x, $frame->titleBaseline, $chart->title(), $theme);
         if (null !== $this->layout->legend) {
             $this->renderLegend($builder, $chart->series, $frame, $theme);
         }
 
-        if (BarOrientation::Horizontal === $chart->orientation) {
+        if (BarOrientation::Horizontal === $orientation) {
             $this->renderHorizontalDivergingBars($builder, $chart, $frame, $theme);
 
             return;
@@ -1085,7 +1199,7 @@ final readonly class SvgRenderer implements RendererInterface
                 -$negative,
             );
 
-            if ($chart->showValues) {
+            if ($this->showsValues($chart)) {
                 $this->addText(
                     $builder,
                     $x + $barWidth / 2.0,
@@ -1214,7 +1328,7 @@ final readonly class SvgRenderer implements RendererInterface
                 -$negative,
             );
 
-            if ($chart->showValues) {
+            if ($this->showsValues($chart)) {
                 $this->addText(
                     $builder,
                     $centerX + $positiveWidth + 8.0,
@@ -1252,11 +1366,11 @@ final readonly class SvgRenderer implements RendererInterface
         $beside = match ($this->layout->legend) {
             LegendPosition::Right => true,
             LegendPosition::Top, LegendPosition::Bottom => false,
-            default => $chart->width() >= 520.0,
+            default => $this->width($chart) >= 520.0,
         };
         $valueX = self::PIE_LEGEND_VALUE_X;
         $frameBuilder = new FrameBuilder();
-        $frame = $frameBuilder->pie($chart->width(), $chart->height(), $beside ? 1 : (int) ceil($sliceCount / 2.0), $beside, $this->layout);
+        $frame = $frameBuilder->pie($this->width($chart), $this->height($chart), $beside ? 1 : (int) ceil($sliceCount / 2.0), $beside, $this->layout);
         $plot = $frame->plot;
         // The disc is the largest that fits the plot, centered in it.
         $centerX = $plot->x + $plot->width / 2.0;
@@ -1271,7 +1385,7 @@ final readonly class SvgRenderer implements RendererInterface
             $legendY = 0.0;
         } elseif ($beside) {
             // The legend column is centered on the disc.
-            $column = $frameBuilder->pieLegendColumn($chart->width(), $frame, $this->layout);
+            $column = $frameBuilder->pieLegendColumn($this->width($chart), $frame, $this->layout);
             $legendX = $column->x;
             $valueX = min(self::PIE_LEGEND_VALUE_X, $column->width);
             $legendY = $centerY - ($sliceCount - 1) * 15.0;
@@ -1388,8 +1502,8 @@ final readonly class SvgRenderer implements RendererInterface
     {
         // A point on a bound of the domain reaches past the plot by its radius and half its stroke.
         $mark = PointChartKind::Bubble === $chart->kind ? $this->geometry->bubbleRadius(1.0, 1.0) + 1.0 : 5.5 + 2.5 / 2.0;
-        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, (new FrameBuilder())->cartesianWidth($chart->width(), $this->layout, true, $mark)) : 0;
-        $frame = (new FrameBuilder())->cartesian($chart->width(), $chart->height(), $legendRows, $this->layout, numericX: true, mark: $mark);
+        $legendRows = $this->showsSeriesLegend($chart->series) ? $this->legendRows($chart->series, (new FrameBuilder())->cartesianWidth($this->width($chart), $this->layout, true, $mark)) : 0;
+        $frame = (new FrameBuilder())->cartesian($this->width($chart), $this->height($chart), $legendRows, $this->layout, numericX: true, mark: $mark);
         $xScale = LinearScale::forValues($chart->xValues(), $frame->plot->x, $frame->plot->right(), domain: $chart->xDomain);
         $yScale = LinearScale::forValues($chart->yValues(), $frame->plot->bottom(), $frame->plot->y, domain: $chart->yDomain);
 
@@ -1538,7 +1652,7 @@ final readonly class SvgRenderer implements RendererInterface
         $series = $chart->series();
         $seriesCount = count($series);
         $showsLegend = null !== $this->layout->legend && 1 < $seriesCount;
-        $frame = (new FrameBuilder())->gauge($chart->width(), $chart->height(), $showsLegend ? 1 : 0, $this->layout);
+        $frame = (new FrameBuilder())->gauge($this->width($chart), $this->height($chart), $showsLegend ? 1 : 0, $this->layout);
         $plot = $frame->plot;
         // The arc thickens with its radius. The gauge is the largest whose arc and bounds fit the
         // plot, centered in it.
@@ -1701,11 +1815,12 @@ final readonly class SvgRenderer implements RendererInterface
 
     private function renderSparkline(Builder $builder, Sparkline $chart, Theme $theme): void
     {
+        $height = $this->height($chart);
         $left = 8.0;
-        $right = $chart->width() - 8.0;
-        $labelsVisible = $chart->height() >= 48.0;
+        $right = $this->width($chart) - 8.0;
+        $labelsVisible = $height >= 48.0;
         $top = $labelsVisible ? 7.0 : 4.0;
-        $bottom = $chart->height() - ($labelsVisible ? 18.0 : 4.0);
+        $bottom = $height - ($labelsVisible ? 18.0 : 4.0);
         $scale = LinearScale::forValues($chart->values, $bottom, $top, 4, domain: \Atelier\Chart\Scale\Domain::automatic());
         $step = ($right - $left) / (count($chart->values) - 1);
         $color = $chart->color ?? $theme->colorAt(0);
@@ -1750,7 +1865,7 @@ final readonly class SvgRenderer implements RendererInterface
             $this->addText(
                 $builder,
                 $left,
-                $chart->height() - 4.0,
+                $height - 4.0,
                 $this->formatValue($chart->values[0]),
                 $theme->mutedTextColor,
                 9.0,
@@ -1761,7 +1876,7 @@ final readonly class SvgRenderer implements RendererInterface
             $this->addText(
                 $builder,
                 $right,
-                $chart->height() - 4.0,
+                $height - 4.0,
                 $this->formatValue($chart->values[$lastIndex]),
                 $theme->textColor,
                 9.0,
@@ -1991,6 +2106,41 @@ final readonly class SvgRenderer implements RendererInterface
         }
 
         $this->addText($builder, $x, $y, $label, $theme->mutedTextColor, 11.0, $anchor, 500, 'atelier-chart__category-label');
+    }
+
+    /** The width of the canvas: the layout's, or the chart's own. */
+    private function width(ChartModel $chart): float
+    {
+        return $this->layout->size->width ?? $chart->width();
+    }
+
+    /** The height of the canvas: the layout's, or the chart's own. */
+    private function height(ChartModel $chart): float
+    {
+        return $this->layout->size->height ?? $chart->height();
+    }
+
+    /** Whether value labels are drawn: as the layout sets them, or as the chart does. A radar keeps its own. */
+    private function showsValues(CartesianChart|StackedBarChart|DivergingBarChart $chart): bool
+    {
+        if ($chart instanceof CartesianChart && ChartKind::Radar === $chart->kind) {
+            return $chart->showValues;
+        }
+
+        return $this->layout->values ?? $chart->showValues;
+    }
+
+    /**
+     * The direction of the bars: as the layout sets it, or as the chart does. Only the bar
+     * kind of a cartesian chart turns; lines and areas stay vertical.
+     */
+    private function orientation(CartesianChart|StackedBarChart|DivergingBarChart $chart): BarOrientation
+    {
+        if ($chart instanceof CartesianChart) {
+            return ChartKind::Bar === $chart->kind ? ($this->layout->orientation ?? BarOrientation::Vertical) : BarOrientation::Vertical;
+        }
+
+        return $this->layout->orientation ?? $chart->orientation;
     }
 
     /** A sizing error; with a padding set, it names the padding as room to give back. */

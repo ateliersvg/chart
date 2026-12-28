@@ -35,7 +35,9 @@ and `<desc>` preserve the title, optional description, and generated data summar
 
 Grouped bars show values by default. Line, area, radar, stacked bar, and diverging bar
 charts hide them by default. Use `showValues()` or `showValues(false)` to change the
-supported chart's setting.
+supported chart's setting, or the `values` option of the [layout](overview.md#layout) to
+set it at render time for bar, line, area, stacked bar, and diverging bar charts. A radar
+keeps the setting of its model.
 
 ```php
 $model = Chart::stackedBar()
@@ -45,7 +47,9 @@ $model = Chart::stackedBar()
     ->build();
 ```
 
-Stacked bars omit a value label when its segment is too small to contain the text. Pie
+Stacked bars omit a value label when its segment is too small to contain the text, with
+either setting. Horizontal grouped bars place a label inside the end of its bar when the
+plot ends before the label would. Pie
 and donut legends always show calculated percentages. Gauges show the primary value,
 range bounds, unit, and comparison values. Sparklines show first and last values when
 their height is at least 48 pixels.

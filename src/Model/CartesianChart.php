@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Atelier\Chart\Model;
 
 use Atelier\Chart\Exception\InvalidArgumentException;
-use Atelier\Chart\Internal\Input;
+use Atelier\Chart\Internal\MinimumSize;
 use Atelier\Chart\Scale\Domain;
 
 final readonly class CartesianChart implements ChartModel
@@ -60,7 +60,7 @@ final readonly class CartesianChart implements ChartModel
         if (null !== $chartDescription && '' === trim($chartDescription)) {
             throw new InvalidArgumentException('Chart description must not be empty when provided.');
         }
-        Input::dimensions($chartWidth, $chartHeight, 240.0, 180.0, 'Cartesian charts');
+        MinimumSize::check(self::class, $chartWidth, $chartHeight);
     }
 
     public function width(): float

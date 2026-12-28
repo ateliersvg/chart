@@ -6,6 +6,7 @@ namespace Atelier\Chart\Model;
 
 use Atelier\Chart\Exception\InvalidArgumentException;
 use Atelier\Chart\Internal\Input;
+use Atelier\Chart\Internal\MinimumSize;
 
 final readonly class StackedBarChart implements ChartModel
 {
@@ -51,7 +52,7 @@ final readonly class StackedBarChart implements ChartModel
         if (null !== $chartDescription && '' === trim($chartDescription)) {
             throw new InvalidArgumentException('Stacked bar description must not be empty when provided.');
         }
-        Input::dimensions($chartWidth, $chartHeight, 240.0, 180.0, 'Stacked bar charts');
+        MinimumSize::check(self::class, $chartWidth, $chartHeight);
         $this->finiteTotals($categories, $series);
     }
 

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Atelier\Chart\Model;
 
 use Atelier\Chart\Exception\InvalidArgumentException;
-use Atelier\Chart\Internal\Input;
+use Atelier\Chart\Internal\MinimumSize;
 
 final readonly class Sparkline implements ChartModel
 {
@@ -34,7 +34,7 @@ final readonly class Sparkline implements ChartModel
         if (null !== $chartDescription && '' === trim($chartDescription)) {
             throw new InvalidArgumentException('Sparkline description must not be empty when provided.');
         }
-        Input::dimensions($chartWidth, $chartHeight, 80.0, 24.0, 'Sparklines');
+        MinimumSize::check(self::class, $chartWidth, $chartHeight);
         if (null !== $color && '' === trim($color)) {
             throw new InvalidArgumentException('Sparkline color must not be empty when provided.');
         }
