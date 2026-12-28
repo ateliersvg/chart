@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Gauge chart in PHP'
 title: Gauges
 description: Show a bounded value and up to two comparison values.
 order: 110

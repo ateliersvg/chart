@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Activity chart in PHP'
 title: Activity charts
 description: Encode one value per period as a grid of cells or as a single row.
 order: 130

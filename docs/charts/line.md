@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Line chart in PHP'
 title: Line charts
 description: Show ordered change across categories with one or more SVG lines.
 order: 20

@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Diverging bar chart in PHP'
 title: Diverging bar charts
 description: Compare two magnitude series around a shared zero baseline.
 order: 100

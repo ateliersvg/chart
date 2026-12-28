@@ -66,7 +66,10 @@ final class ChartLayoutTest extends TestCase
         self::assertEquals(Keys::auto(), ChartLayout::fromArray(['keys' => 'auto'])->keys);
         self::assertEquals(Keys::all(), ChartLayout::fromArray(['keys' => 'all'])->keys);
         self::assertEquals(Keys::every(3), ChartLayout::fromArray(['keys' => 3])->keys);
-        self::assertEquals(Keys::using($label), ChartLayout::fromArray(['keys' => $label])->keys);
+
+        $keys = ChartLayout::fromArray(['keys' => $label])->keys;
+        self::assertSame('Jan', $keys->label('Jan', 0));
+        self::assertNull($keys->label('Feb', 1));
     }
 
     #[Test]

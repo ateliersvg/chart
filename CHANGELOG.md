@@ -54,6 +54,7 @@ Public API and behaviour changes only. Versions follow Semantic Versioning.
 
 ### Fixed
 
+- Allow Layout 0.8 alongside 0.7 so Chart can be installed with Diagram 0.8.
 - Legends of vertical stacked and diverging bar charts measured on their own plot. A
   series name that fits is no longer rejected as too wide.
 - Radar title and legend kept in place when the axes are hidden, instead of moving 36 px

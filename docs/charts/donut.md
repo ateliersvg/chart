@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Donut chart in PHP'
 title: Donut charts
 description: Show parts of a whole with a central total and proportional SVG arcs.
 order: 60
