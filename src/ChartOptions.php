@@ -17,6 +17,8 @@ use Atelier\Chart\Theme\Theme;
  *
  * `Chart::render()` and `Chart::renderDocument()` accept it as an object, as an array
  * with the same keys, or as a lone `Theme`.
+ *
+ * @phpstan-import-type ChartLayoutArray from ChartLayout
  */
 final readonly class ChartOptions
 {
@@ -36,7 +38,7 @@ final readonly class ChartOptions
     /**
      * @param array{
      *     theme?: Theme,
-     *     layout?: ChartLayout|array{title?: bool, legend?: bool, axes?: bool, key?: bool},
+     *     layout?: ChartLayout|ChartLayoutArray,
      *     attributes?: SvgRenderOptions|array{classes?: bool, dataAttributes?: bool},
      *     formatter?: ValueFormatterInterface,
      * } $options
@@ -78,7 +80,7 @@ final readonly class ChartOptions
     /**
      * A copy with the given values in place of the current ones; null keeps a value.
      *
-     * @param ChartLayout|array{title?: bool, legend?: bool, axes?: bool, key?: bool}|null $layout
+     * @param ChartLayout|ChartLayoutArray|null $layout
      */
     public function with(
         ?Theme $theme = null,

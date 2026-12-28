@@ -188,11 +188,19 @@ The same options apply to `Chart::renderDocument()` and `SvgRenderer`.
 
 ### Layout
 
-On `main`, use `layout` to hide the title, legend or axes. Version 0.7.0 uses the default layout.
+On `main`, use `layout` to position or hide the title and legend, hide the axes,
+and adjust padding. Set `keys` to display every third category label.
 
 ```php
-echo Chart::render($model, layout: ['legend' => false, 'axes' => false]);
+echo Chart::render($model, layout: [
+    'title' => 'bottom',
+    'legend' => false,
+    'keys' => 3,
+    'padding' => 8,
+]);
 ```
+
+Version 0.7.0 uses the default layout.
 
 ## Examples
 
