@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Bubble chart in PHP'
 title: Bubble charts
 description: Compare three numeric variables with position and proportional SVG areas.
 order: 80

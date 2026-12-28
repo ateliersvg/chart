@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Strip chart in PHP'
 title: Strip charts
 description: Draw an ordered sequence of colored segments with proportional widths.
 order: 140

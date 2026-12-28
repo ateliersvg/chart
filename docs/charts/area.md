@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Area chart in PHP'
 title: Area charts
 description: Emphasize ordered magnitude with SVG lines filled to zero.
 order: 30

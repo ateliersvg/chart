@@ -1,4 +1,5 @@
 ---
+metaTitle: 'SVG Scatter chart in PHP'
 title: Scatter plots
 description: Plot paired numeric values against two automatically scaled SVG axes.
 order: 70
