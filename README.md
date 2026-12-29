@@ -13,6 +13,9 @@
   <img alt="License" src="https://img.shields.io/badge/License-MIT-48c5ff?labelColor=14141c">
 </p>
 
+Use the same PHP model for a dashboard widget and a full-page report.<br>
+[See all 14 chart types in action](https://ateliersvg.com/chart/charts/), with responsive SVG examples and PHP code.
+
 ```php
 use Atelier\Chart\Chart;
 
@@ -24,7 +27,7 @@ echo Chart::render($model);
 ```
 
 **[Chart types](#chart-types) · [Scales](#scales) · [Themes](#themes) ·
-[SVG output](#svg-output) · [Layout](#layout) · [Examples](#examples)**
+[SVG output](#svg-output) · [Layout](#layout) · [Documentation](#documentation)**
 
 ## Installation
 
@@ -188,8 +191,8 @@ The same options apply to `Chart::renderDocument()` and `SvgRenderer`.
 
 ### Layout
 
-On `main`, use `layout` to position or hide the title and legend, hide the axes,
-and adjust padding. Set `keys` to 3 to display every third category label.
+Use `layout` to position the title and legend, hide the axes or adjust padding.
+Chart skips crowded labels automatically. Set `keys` to `3` to show every third category.
 
 ```php
 echo Chart::render($model, layout: [
@@ -211,22 +214,14 @@ echo Chart::render($model, layout: [
 ]);
 ```
 
-Version 0.7.0 uses the default layout.
-
-## Examples
-
-Run the gallery from a checkout with the dependencies installed.
-
-```bash
-php examples/generate.php
-```
-
-Open `examples/output/index.html` to compare chart types and themes.
+To reuse a theme, layout, SVG attributes and value formatter across charts,
+pass a [`ChartOptions` object](src/ChartOptions.php) as the second argument to
+`Chart::render()` or `Chart::renderDocument()`.
 
 ## Documentation
 
 - [Build and save a chart](docs/getting-started.md)
-- [Browse chart types](docs/charts/)
+- [Compare all 14 chart types](https://ateliersvg.com/chart/charts/)
 - [Organize data series](docs/series/overview.md)
 - [Place axes, labels and legends](docs/layout/overview.md)
 - [Set the scales](docs/layout/scales.md)
